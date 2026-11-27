@@ -132,9 +132,9 @@ MODELS = {
         ],
         "default_resolution": "auto",
     },
-    "gpt-image-2.5-sunburst": {
-        "api_model": "gpt-image-2.5-sunburst",
-        "name": "gpt-image-2.5-sunburst",
+    "gpt-image-2.6-sunburst": {
+        "api_model": "gpt-image-2.6-sunburst",
+        "name": "gpt-image-2.6-sunburst",
         "desc": "gpt-image-2 升级版，照片级写实与艺术创作",
         "proportions": ["1:1", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "21:9"],
         "resolution_mode": "dynamic",
@@ -308,7 +308,7 @@ def cmd_list_models(args):
         print(json_mod.dumps({"models": selected, "default_model": "nano-banana", "max_count": 14},
                              ensure_ascii=False, indent=2))
         return
-    names = {"gpt-image-2": "GPT Image 2", "gpt-image-2.5-sunburst": "GPT Image 2.5 Sunburst",
+    names = {"gpt-image-2": "GPT Image 2", "gpt-image-2.6-sunburst": "GPT Image 2.6 Sunburst",
              "gpt-image-2.5-flare": "GPT Image 2.5 Flare"}
     if not args.model:
         choices = [((f"**{index} · {names.get(key, model['name'])}（默认推荐）**" if key == "nano-banana"
