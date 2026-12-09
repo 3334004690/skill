@@ -35,9 +35,10 @@ scripts/
   ai_image.py            ← 生图脚本
   minimax_video.py       ← 视频生成脚本（即梦 Seedance、MiniMax H3）
   omni_video.py          ← Omni 三个视频模型的独立调用脚本
-  muse_video.py          ← Muse Video Pro，支持首尾帧、多图、视频参考与人物静音
+  muse_video.py          ← muse-video-pro，支持首尾帧、多图、视频参考与人物静音
   video_duration.py      ← 本地/URL 视频时长检测及参考视频时长建议
   test_muse_video.py     ← Muse 参数、时长检测和任务流程的离线回归测试
+  test_model_ids.py      ← 模型菜单、CLI 参数、请求与结果标识的离线回归测试
   ai_audio.py            ← 文生音频和声音克隆脚本（MiniMax Speech 2.8）
   ai_search.py           ← 百度 AI 搜索脚本（支持 GET / POST）
   video_parse.py         ← 短视频解析脚本（提取视频直链）

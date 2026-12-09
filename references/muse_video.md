@@ -1,4 +1,4 @@
-# Muse Video Pro 视频生成
+# `muse-video-pro` 视频生成
 
 使用 `scripts/muse_video.py`，默认模型为 `muse-video-pro`。参数依据用户于 2026-11-04 提供的说明；未通过付费生成请求核实服务端效果。提交、鉴权、轮询及产物下载沿用项目现有视频 CLI 的方式。
 
@@ -6,7 +6,7 @@
 
 用户询问“怎么用”“有哪些选项”时，使用下面的中文菜单。`python scripts/muse_video.py list-models` 也会输出此菜单；`--json` 的技术能力清单供 AI 内部核对，不直接展示给普通用户。
 
-**🎬 Muse 视频创作**
+**🎬 视频创作 · muse-video-pro**
 
 | 想设置什么 | 可以怎么选 |
 | :--- | :--- |

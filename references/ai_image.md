@@ -4,7 +4,7 @@ Generate images from text prompts or edit existing images with reference images.
 
 ## 面向用户的创作菜单
 
-遵循 [统一中文菜单与交互](interaction.md)。`list-models` 用产品名称和用途展示模型；选好后用 `list-models --model <模型>` 以“想设置什么 / 可以怎么选”展示画面内容、比例、清晰度、张数、风格和参考图片。用户可回复编号、名称或偏好。动态尺寸模型用“自动安排尺寸”，不让普通用户计算像素约束；内部能力用 `list-models --json` 核对。
+遵循 [统一中文菜单与交互](interaction.md)。`list-models` 展示完整模型 ID 和用途；选好后用 `list-models --model <模型 ID>` 展示对应设置。菜单、`--model`、请求和结果的 `model` 字段使用同一个 ID，不接受别名，不自动换模型。动态尺寸模型用“自动安排尺寸”，内部能力用 `list-models --json` 核对。
 
 只补问缺少的创作要求，不要求逐项填写参数。已有本地参考图直接交给生成脚本自动上传，无需重复上传，不把返回地址或元数据展示为用户选项。以下技术参数和命令供 AI 内部调用，用户明确索要时再展示。
 
@@ -37,16 +37,16 @@ python {baseDir}/scripts/ai_image.py <subcommand> [options]
 python {baseDir}/scripts/ai_image.py list-models
 
 # Selected-model menu; machine-readable capabilities for internal checks
-python {baseDir}/scripts/ai_image.py list-models --model nano-banana
+python {baseDir}/scripts/ai_image.py list-models --model gemini-nano-banana-3
 python {baseDir}/scripts/ai_image.py list-models --json
 ```
 
 ### Text-to-Image
 
 ```bash
-# Nano Banana — pick resolution
+# gemini-nano-banana-2.1 — pick resolution
 python {baseDir}/scripts/ai_image.py run \
-  --model nano-banana \
+  --model gemini-nano-banana-2.1 \
   --prompt "一只橘猫在阳光下睡觉" \
   --proportion 16:9 \
   --resolution 2k
@@ -57,14 +57,14 @@ python {baseDir}/scripts/ai_image.py run \
   --prompt "赛博朋克城市夜景" \
   --resolution 2160x3840
 
-# Seedream 5.0 — manual resolution
+# doubao-seedream-5-0-260128 — manual resolution
 python {baseDir}/scripts/ai_image.py run \
   --model doubao-seedream-5-0-260128 \
   --prompt "夕阳下的山峦，层次分明" \
   --proportion 16:9 \
   --resolution 2k
 
-# Seedream 5.0 Pro — manual resolution
+# doubao-seedream-5-0-pro-260628 — manual resolution
 python {baseDir}/scripts/ai_image.py run \
   --model doubao-seedream-5-0-pro-260628 \
   --prompt "建筑效果图，材质细节清晰" \
@@ -75,9 +75,9 @@ python {baseDir}/scripts/ai_image.py run \
 ### Image-to-Image (with reference)
 
 ```bash
-# Nano Banana Pro — edit with reference image
+# gemini-3-pro-image-preview — edit with reference image
 python {baseDir}/scripts/ai_image.py run \
-  --model nano-banana-pro \
+  --model gemini-3-pro-image-preview \
   --prompt "换成都市场景" \
   --input-images photo.jpg \
   --proportion 16:9 \
@@ -85,7 +85,7 @@ python {baseDir}/scripts/ai_image.py run \
 
 # Multiple reference images
 python {baseDir}/scripts/ai_image.py run \
-  --model nano-banana \
+  --model gemini-3.1-flash-image-preview \
   --prompt "把两张图合成一张" \
   --input-images photo1.jpg photo2.jpg \
   --proportion 1:1 \
@@ -104,7 +104,7 @@ python {baseDir}/scripts/ai_image.py run \
 
 # Generate 3 images with specific styles
 python {baseDir}/scripts/ai_image.py run \
-  --model nano-banana \
+  --model gemini-3.1-flash-image-preview \
   --prompt "一只猫" \
   --count 3 \
   --styles 写实 卡通 油画 \
@@ -119,10 +119,10 @@ python {baseDir}/scripts/ai_image.py run \
 
 | Option | Description |
 |--------|-------------|
-| `--model` | Model key: `nano-banana`, `nano-banana-pro`, `doubao-seedream-5-0-260128`, `doubao-seedream-5-0-pro-260628`, `gpt-image-2`, `gpt-image-2.6-sunburst`, `gpt-image-2.5-flare` (required) |
+| `--model` | Exact model ID from `list-models`; defaults to `gemini-3.1-flash-image-preview` |
 | `--prompt` | Text prompt describing the image (required) |
 | `--proportion` | Aspect ratio, e.g. `16:9`, `1:1`, `9:16` |
-| `--resolution` | Nano Banana/Seedream: `1k` / `2k` / `4k`; gpt-image-2: `auto` or `WIDTHxHEIGHT` (must meet dynamic-size constraints) |
+| `--resolution` | Manual-size models: `1k` / `2k` / `4k`; dynamic-size models: `auto` or `WIDTHxHEIGHT` (must meet dynamic-size constraints) |
 | `--input-images` | Local file path(s) for image-to-image (space-separated) |
 | `--count` | Number of images to generate (default: 1, max: 14). **When > 1, all tasks run in parallel** |
 | `--styles` | Custom styles for multi-image generation, space-separated. E.g. `--styles 写实 卡通 油画` |
@@ -132,34 +132,28 @@ python {baseDir}/scripts/ai_image.py run \
 
 | Model | Mode | Options |
 |-------|------|---------|
-| **Nano Banana** | Manual | `1k` / `2k` / `4k` (default: `1k`) |
-| **Nano Banana Pro** | Manual | `1k` / `2k` / `4k` (default: `1k`) |
-| **Seedream 5.0** | Manual | `1k` / `2k` / `4k` (default: `1k`) |
-| **Seedream 5.0 Pro** | Manual | `1k` / `2k` / `4k` (default: `1k`) |
+| `gemini-3.1-flash-image-preview` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
+| `gemini-nano-banana-3` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
+| `gemini-nano-banana-2.1` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
+| `gemini-3-pro-image-preview` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
+| `doubao-seedream-5-0-260128` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
+| `doubao-seedream-5-0-pro-260628` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
 | **gpt-image-2** | Dynamic | `auto` or custom `WIDTHxHEIGHT`; max edge 3840px, 16px multiples, ratio ≤ 3:1, total 655,360–8,294,400px |
 | **gpt-image-2.6-sunburst** | Dynamic | `auto` or custom `WIDTHxHEIGHT`; max edge 3840px, 16px multiples, ratio ≤ 3:1, total 655,360–8,294,400px |
 | **gpt-image-2.5-flare** | Dynamic | `auto` or custom `WIDTHxHEIGHT`; max edge 3840px, 16px multiples, ratio ≤ 3:1, total 655,360–8,294,400px |
 
-## Supported Proportions (per model)
+## Supported Proportions
 
-| Model | Supported Proportions |
-|-------|----------------------|
-| **Nano Banana** | `1:1` `9:16` `16:9` `2:3` `3:2` `3:4` `4:3` `4:5` `5:4` `21:9` (10种) |
-| **Nano Banana Pro** | `1:1` `9:16` `16:9` `2:3` `3:2` `3:4` `4:3` `4:5` `5:4` `21:9` (10种) |
-| **Seedream 5.0** | `1:1` `9:16` `16:9` `2:3` `3:2` `3:4` `4:3` `4:5` `5:4` `21:9` (10种) |
-| **Seedream 5.0 Pro** | `1:1` `9:16` `16:9` `2:3` `3:2` `3:4` `4:3` `4:5` `5:4` `21:9` (10种) |
-| **gpt-image-2** | `1:1` `9:16` `16:9` `2:3` `3:2` `3:4` `4:3` `4:5` `5:4` `21:9` (10种) |
-| **gpt-image-2.6-sunburst** | `1:1` `9:16` `16:9` `2:3` `3:2` `3:4` `4:3` `4:5` `5:4` `21:9` (10种) |
-| **gpt-image-2.5-flare** | `1:1` `9:16` `16:9` `2:3` `3:2` `3:4` `4:3` `4:5` `5:4` `21:9` (10种) |
+The CLI accepts `1:1`, `9:16`, `16:9`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, and `21:9` for the models above. An explicit pixel size overrides the proportion hint on dynamic-size models. The new IDs use the existing manual-size request format; CLI options do not establish server-side support for every combination. In results, `resolution` records the submitted setting, not measured output dimensions.
 
 ## Model Recommendation
 
 | Use Case | Recommended Model |
 |----------|-------------------|
-| **Best overall (default)** | Nano Banana |
-| **Higher quality** | Nano Banana Pro |
-| **细节丰富/色彩鲜艳** | Seedream 5.0 |
-| **更高品质/复杂场景** | Seedream 5.0 Pro |
+| **Default** | `gemini-3.1-flash-image-preview` |
+| **Higher quality** | `gemini-3-pro-image-preview` |
+| **细节丰富/色彩鲜艳** | `doubao-seedream-5-0-260128` |
+| **更高品质/复杂场景** | `doubao-seedream-5-0-pro-260628` |
 | **Photo-realistic / art style** | gpt-image-2 |
 
 ### gpt-image-2 Dynamic Size Reference

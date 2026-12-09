@@ -27,10 +27,8 @@ AUTO_LONG_THRESHOLD = 5_000
 MIN_CLONE_SECONDS = 10
 MAX_CLONE_SECONDS = 120
 
-AUDIO_MODELS = {
-    "speech-2.8-turbo": "MiniMax Speech 2.8 Turbo",
-    "speech-2.8-hd": "MiniMax Speech 2.8 HD",
-}
+DEFAULT_MODEL = "speech-2.8-turbo"
+AUDIO_MODELS = {DEFAULT_MODEL: "速度优先", "speech-2.8-hd": "音质优先"}
 
 
 def upload_audio(client, file_path):
@@ -99,28 +97,28 @@ def _extract_result(data):
 def cmd_list_models(args):
     selected = {args.model: AUDIO_MODELS[args.model]} if args.model else AUDIO_MODELS
     if args.json:
-        print(json_mod.dumps({"models": selected, "default_model": "speech-2.8-turbo",
+        print(json_mod.dumps({"models": selected, "default_model": DEFAULT_MODEL,
                               "max_prompt_chars": MAX_PROMPT_CHARS, "auto_long_threshold": AUTO_LONG_THRESHOLD,
                               "clone_sample_count": 1, "clone_min_seconds_exclusive": MIN_CLONE_SECONDS,
                               "clone_max_seconds_exclusive": MAX_CLONE_SECONDS}, ensure_ascii=False, indent=2))
         return
     if not args.model:
-        print(render_menu("🎙️ 选一个配音模型",
-                          [("**1 · MiniMax Speech 2.8 Turbo（默认推荐）**", "速度优先"),
-                           ("2 · MiniMax Speech 2.8 HD", "音质优先")],
-                          "可以说模型名字或编号；也可以告诉我更看重速度还是音质。", ("配音模型", "适合什么需求")))
+        choices = [(f"**{model_id}（默认推荐）**" if model_id == DEFAULT_MODEL else model_id,
+                    purpose) for model_id, purpose in selected.items()]
+        print(render_menu("🎙️ 选一个配音模型", choices,
+                          "可以指定模型 ID，也可以说更看重速度还是音质。", ("模型 ID", "适合什么需求")))
         return
     rows = [("📝 朗读内容", "把要朗读的完整文案发给我"),
             ("🔊 声音感觉", "**由 AI 安排**，也可以描述温柔女声、沉稳男声、自然解说等"),
             ("🎭 表达方式", "告诉我用于播客、广告、讲故事等，以及希望的情绪"),
             ("🎤 参考声音", "可选：1 段超过 10 秒、不到 2 分钟的声音样本，用于克隆音色")]
-    title = f"🎙️ 配音创作 · {AUDIO_MODELS[args.model]}"
+    title = f"🎙️ 配音创作 · {args.model}"
     print(render_menu(title, rows, "发来要朗读的内容，告诉我想要什么声音；也可以让我帮你安排。"))
 
 
 def add_generate_args(parser):
-    parser.add_argument("--model", choices=list(AUDIO_MODELS), default="speech-2.8-turbo",
-                        help="模型 key（默认: speech-2.8-turbo）")
+    parser.add_argument("--model", choices=list(AUDIO_MODELS), default=DEFAULT_MODEL,
+                        help=f"完整模型 ID（默认: {DEFAULT_MODEL}）")
     parser.add_argument("--prompt", required=True, help="要朗读合成的文本内容")
     parser.add_argument("--sys-prompt", dest="sys_prompt", default=None,
                         help="音色描述，例如：温柔知性的女声，吐字清晰，适合播客解说")
@@ -176,7 +174,9 @@ def cmd_run(args):
         print(f"Error: 音频生成失败: {exc}", file=sys.stderr)
         sys.exit(1)
 
-    result["model"] = result["model"] or args.model
+    if result["model"] and result["model"] != args.model:
+        result["reported_model"] = result["model"]
+    result["model"] = args.model
     result["endpoint"] = endpoint
     result["usage_characters"] = result["usage_characters"] or len(prompt)
     # 宿主注入 SKILL_OUTPUT_DIR 时下载到该目录（agent 直接引用本地路径，无需自行下载）
@@ -198,6 +198,8 @@ def cmd_run(args):
 
         print(f"🔊 [点击播放]({result['url']})")
         print(f"🤖 模型: {result['model']}")
+        if result.get("reported_model"):
+            print(f"⚠️ 服务端报告的模型: {result['reported_model']}")
         print(f"📝 字符数: {result['usage_characters']}")
 
 

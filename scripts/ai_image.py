@@ -17,16 +17,16 @@ Subcommands:
 
 Usage:
     # Single image
-    python ai_image.py run --model nano-banana --prompt "..." --proportion 16:9 --resolution 2k
+    python ai_image.py run --model gemini-nano-banana-2.1 --prompt "..." --proportion 16:9 --resolution 2k
 
     # Multi-image with auto styles (runs in parallel)
-    python ai_image.py run --model nano-banana --prompt "一只猫" --count 4 --proportion 16:9 --resolution 2k
+    python ai_image.py run --model gemini-3.1-flash-image-preview --prompt "一只猫" --count 4 --proportion 16:9 --resolution 2k
 
     # Multi-image with explicit styles
-    python ai_image.py run --model nano-banana --prompt "一只猫" --count 3 --proportion 16:9 --styles 写实 卡通 赛博朋克
+    python ai_image.py run --model gemini-3.1-flash-image-preview --prompt "一只猫" --count 3 --proportion 16:9 --styles 写实 卡通 赛博朋克
 
     # Image-to-image
-    python ai_image.py run --model nano-banana-pro --prompt "..." --input-images photo.jpg --proportion 16:9
+    python ai_image.py run --model gemini-3-pro-image-preview --prompt "..." --input-images photo.jpg --proportion 16:9
 
     # gpt-image-2 (dynamic pixel size)
     python ai_image.py run --model gpt-image-2 --prompt "..." --resolution 1024x1536
@@ -83,28 +83,38 @@ AUTO_STYLES = [
 #   "auto"   — auto-mapped from proportion, --resolution not accepted
 # ---------------------------------------------------------------------------
 
+DEFAULT_MODEL = "gemini-3.1-flash-image-preview"
+
 MODELS = {
-    "nano-banana": {
-        "api_model": "gemini-3.1-flash-image-preview",
-        "name": "Nano Banana",
+    DEFAULT_MODEL: {
         "desc": "标准图像生成，速度快、性价比高",
         "proportions": ["1:1", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "21:9"],
         "resolution_mode": "manual",
         "resolutions": ["1k", "2k", "4k"],
         "default_resolution": "1k",
     },
-    "nano-banana-pro": {
-        "api_model": "gemini-3-pro-image-preview",
-        "name": "Nano Banana Pro",
-        "desc": "高质量图像生成，Nano Banana 上位替代",
+    "gemini-nano-banana-3": {
+        "desc": "图像生成和参考图编辑",
+        "proportions": list(ALL_PROPORTIONS),
+        "resolution_mode": "manual",
+        "resolutions": ["1k", "2k", "4k"],
+        "default_resolution": "1k",
+    },
+    "gemini-nano-banana-2.1": {
+        "desc": "图像生成和参考图编辑",
+        "proportions": list(ALL_PROPORTIONS),
+        "resolution_mode": "manual",
+        "resolutions": ["1k", "2k", "4k"],
+        "default_resolution": "1k",
+    },
+    "gemini-3-pro-image-preview": {
+        "desc": "高质量图像生成，注重画面细节",
         "proportions": ["1:1", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "21:9"],
         "resolution_mode": "manual",
         "resolutions": ["1k", "2k", "4k"],
         "default_resolution": "1k",
     },
     "doubao-seedream-5-0-260128": {
-        "api_model": "doubao-seedream-5-0-260128",
-        "name": "Seedream 5.0",
         "desc": "高品质图像生成，细节丰富、色彩鲜艳",
         "proportions": ["1:1", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "21:9"],
         "resolution_mode": "manual",
@@ -112,8 +122,6 @@ MODELS = {
         "default_resolution": "1k",
     },
     "doubao-seedream-5-0-pro-260628": {
-        "api_model": "doubao-seedream-5-0-pro-260628",
-        "name": "Seedream 5.0 Pro",
         "desc": "更高品质图像生成，细节与复杂场景表现更强",
         "proportions": ["1:1", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "21:9"],
         "resolution_mode": "manual",
@@ -121,8 +129,6 @@ MODELS = {
         "default_resolution": "1k",
     },
     "gpt-image-2": {
-        "api_model": "gpt-image-2",
-        "name": "gpt-image-2",
         "desc": "照片级写实、精准构图、艺术风格",
         "proportions": ["1:1", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "21:9"],
         "resolution_mode": "dynamic",
@@ -133,8 +139,6 @@ MODELS = {
         "default_resolution": "auto",
     },
     "gpt-image-2.6-sunburst": {
-        "api_model": "gpt-image-2.6-sunburst",
-        "name": "gpt-image-2.6-sunburst",
         "desc": "gpt-image-2 升级版，照片级写实与艺术创作",
         "proportions": ["1:1", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "21:9"],
         "resolution_mode": "dynamic",
@@ -145,8 +149,6 @@ MODELS = {
         "default_resolution": "auto",
     },
     "gpt-image-2.5-flare": {
-        "api_model": "gpt-image-2.5-flare",
-        "name": "gpt-image-2.5-flare",
         "desc": "gpt-image-2 升级版，精准构图与高细节表现",
         "proportions": ["1:1", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "21:9"],
         "resolution_mode": "dynamic",
@@ -197,10 +199,11 @@ def show_progress_single():
     print()
 
 
-def build_body(model, prompt, proportion, resolution, input_data):
+def build_body(model_id, prompt, proportion, resolution, input_data):
     """Build request body with all parameter handling."""
+    model = MODELS[model_id]
     body = {
-        "model": model["api_model"],
+        "model": model_id,
         "prompt": prompt.strip(),
     }
 
@@ -257,7 +260,7 @@ def _ensure_direct_url(client, image_url):
         return image_url
 
 
-def generate_one(client, model, body, index, total):
+def generate_one(client, body, index, total):
     """Generate a single image. Returns dict with success/image_url/prompt."""
     from shared_download import download_to_local, env_save_dir
     try:
@@ -305,18 +308,14 @@ def cmd_list_models(args):
     """Show creative choices; keep API capabilities in machine-readable output."""
     selected = {args.model: MODELS[args.model]} if args.model else MODELS
     if args.json:
-        print(json_mod.dumps({"models": selected, "default_model": "nano-banana", "max_count": 14},
+        print(json_mod.dumps({"models": selected, "default_model": DEFAULT_MODEL, "max_count": 14},
                              ensure_ascii=False, indent=2))
         return
-    names = {"gpt-image-2": "GPT Image 2", "gpt-image-2.6-sunburst": "GPT Image 2.6 Sunburst",
-             "gpt-image-2.5-flare": "GPT Image 2.5 Flare"}
     if not args.model:
-        choices = [((f"**{index} · {names.get(key, model['name'])}（默认推荐）**" if key == "nano-banana"
-                     else f"{index} · {names.get(key, model['name'])}"),
-                    model["desc"].replace("gpt-image-2", "GPT Image 2").replace("Nano Banana 上位替代", "注重画面细节"))
-                   for index, (key, model) in enumerate(selected.items(), 1)]
+        choices = [(f"**{model_id}（默认推荐）**" if model_id == DEFAULT_MODEL else model_id,
+                    model["desc"]) for model_id, model in selected.items()]
         print(render_menu("🎨 选一个图片创作模型", choices,
-                          "可以说模型名字或编号；也可以直接说用途，并让我帮你选。", ("创作模型", "适合什么需求")))
+                          "可以指定模型 ID，也可以说用途，让我帮你选。", ("模型 ID", "适合什么需求")))
         return
     model = MODELS[args.model]
     if model["resolution_mode"] == "manual":
@@ -328,7 +327,7 @@ def cmd_list_models(args):
             ("✨ 清晰度", quality), ("🔢 图片数量", "**默认 1 张**；一次可做 1–14 张"),
             ("🎨 画面风格", "写实、卡通、油画等；多张图片可用不同风格"),
             ("📎 参考图片", "可选：发来想参考或修改的图片，说明哪些内容要保留")]
-    title = f"🎨 图片创作 · {names.get(args.model, model['name'])}"
+    title = f"🎨 图片创作 · {args.model}"
     print(render_menu(title, rows, "告诉我想画什么、做几张；其他设置可以交给我。"))
 
 
@@ -337,9 +336,8 @@ def cmd_list_models(args):
 # ---------------------------------------------------------------------------
 
 def add_generate_args(p):
-    p.add_argument("--model", default="nano-banana",
-                   choices=list(MODELS.keys()),
-                   help="模型 key（默认: nano-banana）")
+    p.add_argument("--model", default=DEFAULT_MODEL, choices=list(MODELS),
+                   help=f"完整模型 ID（默认: {DEFAULT_MODEL}）")
     p.add_argument("--prompt", required=True,
                    help="提示词：描述你要生成的图片内容")
     p.add_argument("--proportion", default=None,
@@ -378,7 +376,7 @@ def cmd_run(args):
 
     # Validate proportion
     if proportion and proportion not in model_props:
-        print(f"Error: {model['name']} 不支持比例 {proportion}", file=sys.stderr)
+        print(f"Error: {args.model} 不支持比例 {proportion}", file=sys.stderr)
         print(f"   该模型支持: {' / '.join(model_props)}", file=sys.stderr)
         sys.exit(1)
 
@@ -394,7 +392,7 @@ def cmd_run(args):
         if r != "auto":
             match = re.fullmatch(r"(\d+)[x×](\d+)", r)
             if not match:
-                print(f"Error: {model['name']} 分辨率必须为 auto 或 WIDTHxHEIGHT，例如 2048x1152", file=sys.stderr)
+                print(f"Error: {args.model} 分辨率必须为 auto 或 WIDTHxHEIGHT，例如 2048x1152", file=sys.stderr)
                 sys.exit(1)
 
             width, height = (int(value) for value in match.groups())
@@ -410,12 +408,12 @@ def cmd_run(args):
             if pixels < 655_360 or pixels > 8_294_400:
                 errors.append("总像素必须在 655,360 至 8,294,400 之间")
             if errors:
-                print(f"Error: {model['name']} 分辨率 {r} 不符合要求：", file=sys.stderr)
+                print(f"Error: {args.model} 分辨率 {r} 不符合要求：", file=sys.stderr)
                 for error in errors:
                     print(f"   - {error}", file=sys.stderr)
                 sys.exit(1)
     elif args.resolution:
-        print(f"Warning: {model['name']} 不支持手动选择分辨率，忽略 --resolution", file=sys.stderr)
+        print(f"Warning: {args.model} 不支持手动选择分辨率，忽略 --resolution", file=sys.stderr)
 
     # Upload input images once (shared across all parallel tasks)
     input_data = None
@@ -447,23 +445,23 @@ def cmd_run(args):
     client = AimaxhugClient()
     bodies = []
     for prompt in prompts:
-        body = build_body(model, prompt, proportion, args.resolution, input_data)
+        body = build_body(args.model, prompt, proportion, args.resolution, input_data)
         bodies.append(body)
 
     # --- Execute ---
     if count == 1:
         # Single: show fake progress bar, generate, display
-        print(f"🚀 正在使用 {model['name']} 生成...", file=sys.stderr)
+        print(f"🚀 正在使用 {args.model} 生成...", file=sys.stderr)
         show_progress_single()
-        result = generate_one(client, model, bodies[0], 1, 1)
-        _display_results([(0, result)], model, proportion, input_data, args.json)
+        result = generate_one(client, bodies[0], 1, 1)
+        _display_results([(0, result)], bodies[0], input_data, args.json)
     else:
         # Multi: parallel execution
-        print(f"🚀 正在使用 {model['name']} 并行生成 {count} 张不同风格图片...", file=sys.stderr)
+        print(f"🚀 正在使用 {args.model} 并行生成 {count} 张不同风格图片...", file=sys.stderr)
         results = []
         with ThreadPoolExecutor(max_workers=min(count, 10)) as pool:
             futures = {
-                pool.submit(generate_one, client, model, body, i + 1, count): i
+                pool.submit(generate_one, client, body, i + 1, count): i
                 for i, body in enumerate(bodies)
             }
             for future in as_completed(futures):
@@ -477,11 +475,14 @@ def cmd_run(args):
                     print(f"  ❌ [{idx + 1}/{count}] 失败: {r.get('error')}", file=sys.stderr)
 
         results.sort(key=lambda x: x[0])
-        _display_results(results, model, proportion, input_data, args.json)
+        _display_results(results, bodies[0], input_data, args.json)
 
 
-def _display_results(results, model, proportion, input_data, json_output):
+def _display_results(results, body, input_data, json_output):
     """Display generation results — single or multi-image."""
+    model_id = body["model"]
+    proportion = body.get("proportion")
+    resolution = body.get("resolution", "")
     successes = [r for _, r in results if r["success"]]
     failures = [r for _, r in results if not r["success"]]
     total = len(results)
@@ -498,10 +499,9 @@ def _display_results(results, model, proportion, input_data, json_output):
                 "error": r.get("error", ""),
                 "prompt": r.get("prompt", ""),
                 "style_label": r.get("style_label", ""),
-                "model": model["name"],
-                "api_model": model["api_model"],
+                "model": model_id,
                 "proportion": proportion,
-                "resolution": model.get("default_resolution", ""),
+                "resolution": resolution,
             })
         print(json_mod.dumps(output, indent=2, ensure_ascii=False))
         return
@@ -519,7 +519,7 @@ def _display_results(results, model, proportion, input_data, json_output):
         print(f"  🖼️  ![](r['image_url'])")
         print("━" * 40)
         print(f"  📐 比例: {proportion or '默认'}")
-        print(f"  🤖 模型: {model['name']} ({model['api_model']})")
+        print(f"  🤖 模型: {model_id}")
     elif successes:
         print(f"✅ 全部生成完成！（共 {total} 张）")
         for i, r in enumerate(successes):
@@ -531,7 +531,7 @@ def _display_results(results, model, proportion, input_data, json_output):
             print(f"  IMAGE_MARKED: {r['markedUrl']}")
             print(f"  🖼️  ![](r['image_url'])")
             print()
-        print(f"🤖 模型: {model['name']} ({model['api_model']})")
+        print(f"🤖 模型: {model_id}")
         print(f"📐 比例: {proportion or '默认'}")
 
     # Machine-readable marker: locally saved artifacts, consumed by the host app.

@@ -1,6 +1,6 @@
 ---
 name: aimaxhug-generation
-version: 1.0.4
+version: 1.1.0
 display_name: aimaxhug AI 媒体工具
 display_name_en: aimaxhug AI Media Toolkit
 description_zh: 使用项目内的 Python CLI，通过 Aimaxhug API 生成和编辑图片、生成视频与音频、克隆声音、上传文件、将 HTML 转为图片，并进行百度联网搜索、短视频链接解析及抖音/小红书数据查询。
@@ -86,7 +86,7 @@ python scripts/preflight.py --install-deps
 2. **说人话** — 避免 API 术语、终端命令、JSON 等，除非用户主动问。
 3. **不需要用户操作终端** — AI 自己运行脚本、修复已声明依赖；密钥由用户或管理员预先配置。
 4. **不发浏览器弹窗** — 所有链接直接发给用户点击。
-5. **所有模型统一中文菜单** — 图片、即梦 / MiniMax、Omni、Muse 和配音遵循 [中文菜单与交互](references/interaction.md)：需要选模型时展示“创作模型 / 适合什么需求”，选好后只展示该模型的“想设置什么 / 可以怎么选”，默认项加粗，接受编号和自然语言回复。内部能力用 `list-models --json` 核对，不原样复制技术表；已指定模型时可用 `list-models --model <模型>` 获取对应菜单（Muse 单一模型除外）。只展示该模型实际支持的设置，不把 Muse 的人物静音控制套用到其他模型。用户已指定或授权配参、直接提交时按需求继续，只补问缺少的关键内容，不要求逐项填表。
+5. **模型统一使用完整 ID** — 图片、视频和配音的菜单、`--model`、请求体与结果均使用后端模型 ID，不提供别名或编号，不互相映射或静默替换。使用 [中文菜单与交互](references/interaction.md) 展示用途和适用默认项；用户可以指定模型 ID 或描述需求并授权代选。已指定模型时用 `list-models --model <模型 ID>` 获取对应设置，用 `list-models --json` 核对本地能力，不原样复制技术表。只展示所选模型的设置，不把 `muse-video-pro` 的静音控制套用到其他模型。
 6. **无 API Key 时不调用鉴权接口** — 明确报告缺少 `AIMAXHUG_API_KEY`，继续完成本地可做部分；禁止运行时写入 `.env`、提示词文件或临时调用脚本，也不能伪造密钥或提交结果。
 7. **结果导向** — 生成完成后直接展示图片链接，中间过程不啰嗦。
 8. **不提额外注册** — api.aimaxhug.cloud 注册页面即含登录+注册。
@@ -101,7 +101,7 @@ python scripts/preflight.py --install-deps
 
 | 模块 | 脚本 | 参考文档 | 说明 |
 |------|------|---------|------|
-| AI 图像生成 | `scripts/ai_image.py` | [ai_image.md](references/ai_image.md) | 文生图、图生图，支持 7 个模型 |
+| AI 图像生成 | `scripts/ai_image.py` | [ai_image.md](references/ai_image.md) | 文生图、图生图，接入 9 个模型 |
 | AI 视频生成 | `scripts/minimax_video.py` | [即梦 / MiniMax](references/minimax_video.md) | 即梦 Seedance 与 MiniMax H3，支持文生视频、参考素材、图生视频、首尾帧和视频参考 |
 | Omni 视频生成 | `scripts/omni_video.py` | [omni_video.md](references/omni_video.md) | Omni 三个模型，支持文生视频、图片、首尾帧和 V2V 参考，当前输出约 10 秒 |
 | Muse 视频生成 | `scripts/muse_video.py` | [muse_video.md](references/muse_video.md) | `muse-video-pro`，支持首尾帧、最多 4 张参考图、视频参考、运镜和人物静音 |
@@ -179,7 +179,7 @@ cd <项目根目录>
 python scripts/ai_image.py list-models
 ```
 
-用户尚未选择且未授权代选时，用中文名称与适用需求帮助选择，可接受编号、名称或偏好描述；已指定模型时只展示该模型支持的创作设置。用户要求直接执行时按已知要求继续，缺少可使用默认值的选项时补齐并说明，不重复确认。菜单只谈想画什么、比例、清晰度、张数和风格，交互方式见 [interaction.md](references/interaction.md)。
+用户尚未选择且未授权代选时，用完整模型 ID 和适用需求帮助选择；已指定模型时只展示该模型的创作设置。用户要求直接执行时按已知要求继续，缺少可使用默认值的选项时补齐并说明，不重复确认。菜单只谈想画什么、比例、清晰度、张数和风格，交互方式见 [interaction.md](references/interaction.md)。
 
 **第二步 — 执行生图**
 
@@ -187,10 +187,11 @@ python scripts/ai_image.py list-models
 cd <项目根目录>
 
 # 文生图
-python scripts/ai_image.py run --model nano-banana --prompt "提示词" --proportion 16:9 --resolution 2k
+python scripts/ai_image.py run --model gemini-nano-banana-3 --prompt "提示词" --proportion 16:9 --resolution 1k
+python scripts/ai_image.py run --model gemini-nano-banana-2.1 --prompt "提示词" --proportion 4:5 --resolution 1k
 
 # 图生图
-python scripts/ai_image.py run --model nano-banana-pro --prompt "编辑指令" --input-images photo.jpg --proportion 16:9 --resolution 4k
+python scripts/ai_image.py run --model gemini-3-pro-image-preview --prompt "编辑指令" --input-images photo.jpg --proportion 16:9 --resolution 4k
 
 # gpt-image-2 / 2.6-sunburst / 2.5-flare 支持 auto 或自定义 WIDTHxHEIGHT
 python scripts/ai_image.py run --model gpt-image-2 --prompt "提示词" --resolution 1024x1536
@@ -199,8 +200,8 @@ python scripts/ai_image.py run --model gpt-image-2.5-flare --prompt "提示词" 
 
 # ⭐ 多图生成（并行执行！）— 用 --count 指定数量，--styles 可选指定风格
 python scripts/ai_image.py run --model gpt-image-2 --prompt "赛博朋克城市" --count 5 --resolution 2048x1152
-python scripts/ai_image.py run --model nano-banana --prompt "一只猫" --count 3 --proportion 1:1 --resolution 4k
-python scripts/ai_image.py run --model nano-banana --prompt "一只猫" --count 3 --styles 写实 卡通 油画 --proportion 1:1 --resolution 4k
+python scripts/ai_image.py run --model gemini-3.1-flash-image-preview --prompt "一只猫" --count 3 --proportion 1:1 --resolution 4k
+python scripts/ai_image.py run --model gemini-3.1-flash-image-preview --prompt "一只猫" --count 3 --styles 写实 卡通 油画 --proportion 1:1 --resolution 4k
 ```
 
 > ⭐ **多图生成规则**：
@@ -215,7 +216,7 @@ python scripts/ai_image.py run --model nano-banana --prompt "一只猫" --count 
 
 ### 二、视频生成（即梦 Seedance / MiniMax H3 / Omni / Muse）
 
-视频生成支持四个系列：**即梦 Seedance**（`seedance2-0-pro-2`、`seedance2-5-pro-2`、`seedance-mini-2`、`seedance-2.0-720p-3`、`seedance-2.5-720p-3`）、**MiniMax H3**（`minimax-h3-*`）、**Omni**（`omni-fast-v2v-no-water`、`omni-fast`、`omni-fast-no-water`）、**Muse Video Pro**（`muse-video-pro`）。即梦 / MiniMax 调用 `scripts/minimax_video.py`，Omni 调用 `scripts/omni_video.py`（[参数文档](references/omni_video.md)），Muse 调用 `scripts/muse_video.py`（[参数与时长规则](references/muse_video.md)）。先运行对应脚本的 `list-models` 获取参数范围；用户已指定模型或授权配参、直接提交时，按需求配齐参数并执行。运行时使用这些已定义的脚本，不创建临时调用器、提示词文件或密钥配置。
+视频生成支持四个系列：**即梦 Seedance**（`seedance2-0-pro-2`、`seedance2-5-pro-2`、`seedance-mini-2`、`seedance-2.0-720p-3`、`seedance-2.5-720p-3`）、**MiniMax H3**（`minimax-h3-*`）、**Omni**（`omni-fast-v2v-no-water`、`omni-fast`、`omni-fast-no-water`）、`muse-video-pro`。即梦 / MiniMax 调用 `scripts/minimax_video.py`，Omni 调用 `scripts/omni_video.py`（[参数文档](references/omni_video.md)），`muse-video-pro` 调用 `scripts/muse_video.py`（[参数与时长规则](references/muse_video.md)）。先运行对应脚本的 `list-models` 获取参数范围；用户已指定模型或授权配参、直接提交时，按需求配齐参数并执行。运行时使用这些已定义的脚本，不创建临时调用器、提示词文件或密钥配置。
 
 遇到参数或素材问题，先检查路径、参数名、默认值及当前接口依据，修正授权范围内不改变目标的配置问题。仍有缺失素材、鉴权或本地校验冲突时，仅暂停受影响的提交并明确原因，继续其他独立可执行任务。不能为了凑出可执行方案，擅自换模型、改变时长、删参考图或把首尾帧控制降为普通参考图；也不能把 CLI 的限制直接归结为产品能力缺失。
 
@@ -294,7 +295,7 @@ python scripts/omni_video.py run --model omni-fast-no-water --prompt "保持参�
 python scripts/omni_video.py run --model omni-fast-v2v-no-water --prompt "参考源视频动作生成连贯画面" --video-url https://media.example.com/action.mp4 --json
 ```
 
-**Muse Video Pro**：面向用户展示 [中文创作菜单](references/muse_video.md#面向用户的创作菜单)，重点是画面内容、多少秒、横屏或竖屏、镜头怎么动、人物是否出声及参考素材。默认 5 秒、横屏、人物正常说话；时长可选 5 / 8 / 10 / 20 / 30 / 40 / 50 / 60 秒，推荐 5–40 秒，参考图片最多 4 张。用户发来的本地素材由 AI 调用 `scripts/upload.py run <路径...> --json`，从结果提取 `tmp_url` 后填入对应参数；已有链接直接使用。这些上传和链接处理属于内部执行，不要求用户转换素材格式，也不把技术参数表当成用户菜单。字段映射与示例见 [内部调用参数](references/muse_video.md#内部调用参数)。
+`muse-video-pro`：面向用户展示 [中文创作菜单](references/muse_video.md#面向用户的创作菜单)，重点是画面内容、多少秒、横屏或竖屏、镜头怎么动、人物是否出声及参考素材。默认 5 秒、横屏、人物正常说话；时长可选 5 / 8 / 10 / 20 / 30 / 40 / 50 / 60 秒，推荐 5–40 秒，参考图片最多 4 张。用户发来的本地素材由 AI 调用 `scripts/upload.py run <路径...> --json`，从结果提取 `tmp_url` 后填入对应参数；已有链接直接使用。这些上传和链接处理属于内部执行，不要求用户转换素材格式，也不把技术参数表当成用户菜单。字段映射与示例见 [内部调用参数](references/muse_video.md#内部调用参数)。
 
 使用 Muse 参考视频一般是视频续写，`seconds` 表示续写后的**目标总时长**，必须 ≥20 秒；脚本用 ffprobe 实测源视频，报告可续写余量（目标总秒数−源视频实测秒数），**源视频时长 ≥目标总时长则禁止提交**。源视频更短时，建议 ≤目标总时长−2 秒（20→18、30→28，依次类推）；余量不足 2 秒只提示，检测失败则不提交。本地素材先用独立脚本检测再上传，已上传的 URL 在生成前自动复查。独立检测用 `python scripts/video_duration.py <文件或URL> --seconds 20 --json`，无需 Key。首次配置和完整示例见 [muse_video.md](references/muse_video.md)。
 
@@ -307,14 +308,15 @@ python scripts/muse_video.py run --prompt "参考源视频动作生成连贯画�
 
 ### 内部模型匹配指南（不作为用户菜单）
 
-下表用于 AI 将用户需求匹配到已有模型。面向用户按 [中文交互规范](references/interaction.md) 展示产品名称和当前相关选项，不复制完整调用标识、像素约束或全部模型参数。
+下表用于 AI 将用户需求匹配到已有模型。面向用户按 [中文交互规范](references/interaction.md) 展示完整模型 ID 和当前相关选项，不复制像素约束或全部模型参数。
 
 | 需求 | 推荐模型 |
 |------|---------|
-| 默认首选 | **Nano Banana** — 速度快、性价比高，支持10种比例 |
-| 更高画质 | **Nano Banana Pro** — 支持10种比例 |
-| 细节丰富/色彩鲜艳 | **Seedream 5.0** — `doubao-seedream-5-0-260128`，手动选 1k/2k/4k，支持10种比例 |
-| 更高品质/复杂场景 | **Seedream 5.0 Pro** — `doubao-seedream-5-0-pro-260628`，手动选 1k/2k/4k，支持10种比例 |
+| 默认首选 | `gemini-3.1-flash-image-preview` — 标准图像生成 |
+| 指定 3 或 2.1 | `gemini-nano-banana-3` 或 `gemini-nano-banana-2.1` — 按所选 ID 提交，不互换 |
+| 更高画质 | `gemini-3-pro-image-preview` |
+| 细节丰富/色彩鲜艳 | `doubao-seedream-5-0-260128` — 手动选 1k/2k/4k，支持10种比例 |
+| 更高品质/复杂场景 | `doubao-seedream-5-0-pro-260628` — 手动选 1k/2k/4k，支持10种比例 |
 | 照片级写实/艺术风格 | **gpt-image-2** — 支持 `auto` 或自定义 `WIDTHxHEIGHT` 动态像素尺寸（最大 3840px，须为16的倍数） |
 | gpt-image-2 升级版 | **gpt-image-2.6-sunburst** — `auto` 或自定义 `WIDTHxHEIGHT` 动态像素尺寸 |
 | gpt-image-2 升级版 | **gpt-image-2.5-flare** — `auto` 或自定义 `WIDTHxHEIGHT` 动态像素尺寸 |
@@ -326,14 +328,14 @@ python scripts/muse_video.py run --prompt "参考源视频动作生成连贯画�
 
 | 需求 | 推荐模型 |
 |------|---------|
-| 默认首选 | **即梦 Seedance 2.0 Pro**（`seedance2-0-pro-2`）— 4-15 秒，支持图片 / 视频 / 音频参考 |
-| 更长时长或更多素材 | **即梦 Seedance 2.5 Pro**（`seedance2-5-pro-2`）— 15 / 30 秒，图片≤30（含人像）/ 视频≤10 / 音频≤10 |
-| 指定 Mini 模型 | **即梦 Seedance Mini 2**（`seedance-mini-2`）— 4-15 秒、480p / 720p；视频或音频参考须配图 |
-| 稳定版、按次收费、仅图片参考 | **即梦 Seedance 2.0 720p 稳定版**（`seedance-2.0-720p-3`）— 15 / 30 秒，图片≤9；比例 6:9 / 9:16 / 1:1 |
-| 稳定版、按次收费、多素材参考 | **即梦 Seedance 2.5 720p 稳定版**（`seedance-2.5-720p-3`）— 5–30 秒，图片≤30 / 音频≤10 / 视频≤10；比例 6:9 / 9:16 / 1:1 |
-| 指定 Omni 模型或 Omni V2V | **Omni**（`omni-fast` / `omni-fast-no-water` / `omni-fast-v2v-no-water`）— 约 10 秒、横/竖屏，参数见专用文档 |
-| 指定 Muse、人物静音口型或更长时长 | **Muse Video Pro**（`muse-video-pro`）— 推荐 5–40 秒、最多 4 张参考图；视频参考须生成 ≥20 秒 |
-| 当前 CLI 的首尾帧 / 参考视频驱动 | **MiniMax H3 Pro**（`minimax-h3-pro-768p` / `minimax-h3-pro-2k`）；不据此断言其他产品无首尾帧能力 |
+| 默认首选 | `seedance2-0-pro-2` — 4–15 秒，支持图片 / 视频 / 音频参考 |
+| 更长时长或更多素材 | `seedance2-5-pro-2` — 15 / 30 秒，图片≤30（含人像）/ 视频≤10 / 音频≤10 |
+| 指定 Mini 模型 | `seedance-mini-2` — 4–15 秒、480p / 720p；视频或音频参考须配图 |
+| 稳定版、按次收费、仅图片参考 | `seedance-2.0-720p-3` — 15 / 30 秒，图片≤9；比例 6:9 / 9:16 / 1:1 |
+| 稳定版、按次收费、多素材参考 | `seedance-2.5-720p-3` — 5–30 秒，图片≤30 / 音频≤10 / 视频≤10；比例 6:9 / 9:16 / 1:1 |
+| 指定 Omni 模型或 Omni V2V | `omni-fast` / `omni-fast-no-water` / `omni-fast-v2v-no-water` — 约 10 秒、横/竖屏，参数见专用文档 |
+| 人物静音口型或更长时长 | `muse-video-pro` — 推荐 5–40 秒、最多 4 张参考图；视频参考须生成 ≥20 秒 |
+| 当前 CLI 的首尾帧 / 参考视频驱动 | `minimax-h3-pro-768p` / `minimax-h3-pro-2k`；不据此断言其他产品无首尾帧能力 |
 
 ---
 
@@ -358,7 +360,7 @@ python scripts/muse_video.py run --prompt "参考源视频动作生成连贯画�
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   📐 比例: 16:9
   🔍 分辨率: 4k
-  🤖 模型: Nano Banana
+  🤖 模型: gemini-3.1-flash-image-preview
 
 不满意的话告诉我，帮你调整重试。
 ```

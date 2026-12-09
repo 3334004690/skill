@@ -41,7 +41,11 @@ from shared_menus import render_menu
 
 
 VIDEO_ENDPOINT = "https://apis.aimaxhug.cloud/v1/videos"
-MODELS = ("omni-fast-v2v-no-water", "omni-fast", "omni-fast-no-water")
+MODELS = {
+    "omni-fast-v2v-no-water": "视频参考，无水印",
+    "omni-fast": "标准版，可用图片或视频参考",
+    "omni-fast-no-water": "无水印，可用图片或视频参考",
+}
 RATIOS = ("16:9", "9:16")
 POLL_INTERVAL = 10
 MAX_MEDIA_BYTES = 8 * 1024 * 1024
@@ -308,12 +312,9 @@ def main(argv=None):
                 result["models"] = [args.model]
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
-        names = {"omni-fast": "Omni Fast · 标准版", "omni-fast-no-water": "Omni Fast · 无水印版",
-                 "omni-fast-v2v-no-water": "Omni Fast · 视频参考无水印版"}
         if not args.model:
-            print(render_menu("🎬 选一个 Omni 模型", [(f"{index} · {names[model]}", "可用图片或视频参考，目前成片约 10 秒")
-                              for index, model in enumerate(MODELS, 1)],
-                              "可以说版本名字或编号；有参考素材直接发给我。", ("创作模型", "可以怎么创作")))
+            print(render_menu("🎬 选一个 Omni 模型", MODELS.items(),
+                              "目前成片约 10 秒；可以指定模型 ID，有参考素材直接发给我。", ("模型 ID", "可以怎么创作")))
             return 0
         rows = [("✍️ 画面内容", "描述想看到的场景、动作和镜头效果"),
                 ("⏱️ 视频时长", "**目前成片约 10 秒**，填写其他秒数不保证改变成片时长"),
@@ -321,7 +322,7 @@ def main(argv=None):
                 ("📎 参考图片", "可选：单张参考图、开头和结尾画面，或多张参考图（最多 5 张）"),
                 ("🎞️ 参考视频", "可选：合计最多 2 段；每段不超过 8MB、画面不超过 1920×1080"),
                 ("💡 图片大小", "每张参考图片不超过 8MB，素材处理由 AI 完成")]
-        print(render_menu("🎬 视频创作 · " + (names[args.model] if args.model else "Omni"), rows,
+        print(render_menu(f"🎬 视频创作 · {args.model}", rows,
                           "告诉我想拍什么、横屏还是竖屏；有参考素材直接发给我。"))
         return 0
     if not args.command:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Muse Video Pro videos through the shared Aimaxhug video API.
+"""Generate muse-video-pro videos through the shared Aimaxhug video API.
 
 POST /v1/videos, then GET /v1/videos/muse-video-pro/{task_id}.
 Reference videos are probed before submission; JSON logs go to stderr.
@@ -273,7 +273,7 @@ def user_menu():
     """A user-facing menu; API details remain in --json and run --help."""
     seconds = "、".join(map(str, SECONDS))
     return (
-        "**🎬 Muse 视频创作**\n\n"
+        f"**🎬 视频创作 · {MODEL}**\n\n"
         "| 想设置什么 | 可以怎么选 |\n"
         "| :--- | :--- |\n"
         "| ✍️ 画面内容 | 描述场景、人物动作和台词，**这是必填项** |\n"
@@ -288,9 +288,10 @@ def user_menu():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Muse Video Pro 视频生成 CLI")
+    parser = argparse.ArgumentParser(description=f"{MODEL} 视频生成 CLI")
     sub = parser.add_subparsers(dest="command")
     models = sub.add_parser("list-models", help="展示中文创作菜单；--json 供 AI 核对技术参数")
+    models.add_argument("--model", choices=(MODEL,), help="仅展示所选模型的创作设置")
     models.add_argument("--json", action="store_true")
     run = sub.add_parser("run", help="生成视频；有 video_url 时先检测源视频时长")
     run.add_argument("--model", choices=(MODEL,), default=MODEL)

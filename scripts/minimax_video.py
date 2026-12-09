@@ -54,11 +54,12 @@ SEEDANCE_RATIOS = ("16:9", "9:16", "1:1", "21:9", "4:3", "3:4")
 SEEDANCE_720P_3_RATIOS = ("6:9", "9:16", "1:1")
 MINIMAX_RATIOS = ("16:9", "9:16", "1:1", "21:9", "4:3", "3:4", "adaptive")
 
+DEFAULT_MODEL = "seedance2-0-pro-2"
+
 # 模型注册表。`family` 决定提交字段、参考素材处理方式和轮询路径。
 VIDEO_MODELS = {
     # ---------------- 即梦 Seedance ----------------
-    "seedance2-0-pro-2": {
-        "name": "即梦 Seedance 2.0 Pro",
+    DEFAULT_MODEL: {
         "family": "seedance",
         "duration": {"type": "range", "min": 4, "max": 15, "default": 5},
         "ratios": SEEDANCE_RATIOS,
@@ -69,7 +70,6 @@ VIDEO_MODELS = {
         "public_https_only": True,
     },
     "seedance2-5-pro-2": {
-        "name": "即梦 Seedance 2.5 Pro",
         "family": "seedance",
         "duration": {"type": "choice", "options": (15, 30), "default": 15},
         "ratios": SEEDANCE_RATIOS,
@@ -80,7 +80,6 @@ VIDEO_MODELS = {
         "portrait_reference": True,
     },
     "seedance-mini-2": {
-        "name": "即梦 Seedance Mini 2",
         "family": "seedance",
         "duration": {"type": "range", "min": 4, "max": 15, "default": 5},
         "ratios": SEEDANCE_RATIOS,
@@ -92,7 +91,6 @@ VIDEO_MODELS = {
         "image_required_for_video_audio": True,
     },
     "seedance-2.0-720p-3": {
-        "name": "即梦 Seedance 2.0 720p 稳定版",
         "family": "seedance",
         "duration": {"type": "choice", "options": (15, 30), "default": 15},
         "duration_field": "seconds",
@@ -106,7 +104,6 @@ VIDEO_MODELS = {
         "billing": "per_request",
     },
     "seedance-2.5-720p-3": {
-        "name": "即梦 Seedance 2.5 720p 稳定版",
         "family": "seedance",
         "duration": {"type": "range", "min": 5, "max": 30, "default": 5},
         "duration_field": "seconds",
@@ -121,28 +118,24 @@ VIDEO_MODELS = {
     },
     # ---------------- MiniMax H3 ----------------
     "minimax-h3-768p": {
-        "name": "MiniMax H3 768p",
         "family": "minimax",
         "tier": "standard",
         "duration": {"type": "range", "min": 4, "max": 15, "default": 5},
         "ratios": MINIMAX_RATIOS,
     },
     "minimax-h3-2k": {
-        "name": "MiniMax H3 2K",
         "family": "minimax",
         "tier": "standard",
         "duration": {"type": "range", "min": 4, "max": 15, "default": 5},
         "ratios": MINIMAX_RATIOS,
     },
     "minimax-h3-pro-768p": {
-        "name": "MiniMax H3 Pro 768p",
         "family": "minimax",
         "tier": "pro",
         "duration": {"type": "range", "min": 4, "max": 15, "default": 5},
         "ratios": MINIMAX_RATIOS,
     },
     "minimax-h3-pro-2k": {
-        "name": "MiniMax H3 Pro 2K",
         "family": "minimax",
         "tier": "pro",
         "duration": {"type": "range", "min": 4, "max": 15, "default": 5},
@@ -343,11 +336,11 @@ def _resolve_duration(args, model):
     if spec["type"] == "range":
         if not spec["min"] <= args.duration <= spec["max"]:
             raise ValueError(
-                f"{model['name']} 的 {field} 必须为 {spec['min']}-{spec['max']} 秒"
+                f"{args.model} 的 {field} 必须为 {spec['min']}-{spec['max']} 秒"
             )
     elif args.duration not in spec["options"]:
         raise ValueError(
-            f"{model['name']} 的 {field} 必须是: "
+            f"{args.model} 的 {field} 必须是: "
             + " / ".join(str(option) for option in spec["options"])
             + " 秒"
         )
@@ -365,13 +358,13 @@ def _validate_seedance_args(args, model):
     }
     for kind, count in counts.items():
         if count and kind not in assets:
-            raise ValueError(f"{model['name']} 不支持{labels[kind]}参考素材")
+            raise ValueError(f"{args.model} 不支持{labels[kind]}参考素材")
         if count > limits[kind]:
             raise ValueError(f"{labels[kind]}参考素材最多 {limits[kind]} 个")
 
     if (model.get("image_required_for_video_audio")
             and (counts["video"] or counts["audio"]) and not counts["image"]):
-        raise ValueError(f"{model['name']} 使用视频或音频参考时，必须至少提供一张 --images 图片")
+        raise ValueError(f"{args.model} 使用视频或音频参考时，必须至少提供一张 --images 图片")
 
     if model.get("public_https_only") or model.get("public_url_only"):
         for values, label in ((args.images, "参考图"), (args.videos, "参考视频"),
@@ -700,11 +693,11 @@ def _mode_for(model, args):
 def cmd_list_models(args):
     selected = {args.model: VIDEO_MODELS[args.model]} if args.model else VIDEO_MODELS
     if args.json:
-        print(json_mod.dumps({"models": selected, "default_model": "seedance2-0-pro-2"}, ensure_ascii=False, indent=2))
+        print(json_mod.dumps({"models": selected, "default_model": DEFAULT_MODEL}, ensure_ascii=False, indent=2))
         return
     if not args.model:
         choices = []
-        for index, (key, model) in enumerate(selected.items(), 1):
+        for model_id, model in selected.items():
             spec = model["duration"]
             timing = f"{spec['min']}–{spec['max']} 秒" if spec["type"] == "range" else " / ".join(map(str, spec["options"])) + " 秒"
             if model["family"] == "seedance":
@@ -715,11 +708,10 @@ def cmd_list_models(args):
                 purpose += "，固定 720p、按次收费"
             if model.get("tier") == "pro":
                 purpose += "，也支持短视频参考"
-            choices.append(((f"**{index} · {model['name']}（默认推荐）**" if key == "seedance2-0-pro-2"
-                             else f"{index} · {model['name']}"),
-                            f"{timing}；{purpose}"))
+            label = f"**{model_id}（默认推荐）**" if model_id == DEFAULT_MODEL else model_id
+            choices.append((label, f"{timing}；{purpose}"))
         print(render_menu("🎬 选一个视频创作模型", choices,
-                          "可以说模型名字或编号；告诉我想拍什么，也可以让我按需求推荐。", ("创作模型", "可以怎么创作")))
+                          "可以指定模型 ID，也可以说想拍什么，让我按需求推荐。", ("模型 ID", "可以怎么创作")))
         return
     model = VIDEO_MODELS[args.model]
     spec = model["duration"]
@@ -744,13 +736,13 @@ def cmd_list_models(args):
                      ("🔊 参考声音", "可选，最多 3 个、合计不超过 15 秒，需搭配参考图片")])
         if model.get("tier") == "pro":
             rows.append(("🎞️ 参考视频", "可选，1 段 2–5 秒的视频"))
-    print(render_menu(f"🎬 视频创作 · {model['name']}", rows,
+    print(render_menu(f"🎬 视频创作 · {args.model}", rows,
                       "告诉我想拍什么、做多少秒；有参考素材直接发给我。"))
 
 
 def add_generate_args(parser):
-    parser.add_argument("--model", choices=list(VIDEO_MODELS), default="seedance2-0-pro-2",
-                        help="视频模型 key（默认: seedance2-0-pro-2）")
+    parser.add_argument("--model", choices=list(VIDEO_MODELS), default=DEFAULT_MODEL,
+                        help=f"完整模型 ID（默认: {DEFAULT_MODEL}）")
     parser.add_argument("--prompt", required=True, help="视频提示词，最多 7000 字符")
     parser.add_argument("--duration", "--seconds", dest="duration", type=int, default=None,
                         help="整数秒数，范围见 list-models；720p-3 按 seconds 提交，旧模型按 duration 提交")
@@ -797,7 +789,7 @@ def cmd_run(args):
 
     mode = _mode_for(model, args)
     print(
-        f"🎬 正在使用 {model['name']} 进行{mode}，提交配置：{model.get('duration_field', 'duration')}={duration} 秒"
+        f"🎬 正在使用 {args.model} 进行{mode}，提交配置：{model.get('duration_field', 'duration')}={duration} 秒"
         f"，ratio={body.get('ratio') or body.get('aspect_ratio', '默认')}"
         f"，resolution={model.get('fixed_resolution') or body.get('resolution', '默认')}；提交任务并等待完成...",
         file=sys.stderr,
@@ -815,7 +807,6 @@ def cmd_run(args):
         "markedUrl": mark_url(video_url, "video"),
         "task_id": task_id or _task_id(response),
         "model": args.model,
-        "model_name": model["name"],
         "prompt": body["prompt"],
         "duration": duration,
         "ratio": body.get("ratio") or body.get("aspect_ratio"),
@@ -841,7 +832,7 @@ def cmd_run(args):
         print(f"📍 {video_url}")
         print(f"  IMAGE_MARKED: {result['markedUrl']}")
         print(f"🎬 [点击播放]({video_url})")
-        print(f"🤖 模型: {model['name']}")
+        print(f"🤖 模型: {args.model}")
         print(f"📋 模式: {mode}")
         print(f"⏱ 时长: {duration} 秒")
         if result["ratio"]:

@@ -4,7 +4,7 @@
 
 ## 面向用户的创作菜单
 
-遵循 [统一中文菜单与交互](interaction.md)。`list-models` 展示中文名称、时长和参考创作方式；选好后用 `list-models --model <模型>` 展示该模型的画面内容、多少秒、画面比例、清晰度和可用参考素材。内部能力用 `list-models --json` 获取，不把下面的技术表复制给普通用户。
+遵循 [统一中文菜单与交互](interaction.md)。`list-models` 展示完整模型 ID、时长和参考创作方式；选好后用 `list-models --model <模型 ID>` 展示该模型的创作设置。内部能力用 `list-models --json` 获取，不把下面的技术表复制给普通用户。
 
 用户发来的本地素材由 AI 按完整模型标识处理：旧款即梦 2.0 / Mini 2 与两款 720p-3 调用已有上传脚本后填入返回地址；旧款 `seedance2-5-pro-2` 可由生成脚本自动上传；MiniMax 直接使用脚本已有的本地素材处理。已有可用链接直接传入，不重复上传。保留各模型数量、时长和素材搭配规则，用“视频参考还需要搭配一张图片”等中文说明限制，不要求用户准备某种协议地址或转换编码。
 
@@ -41,13 +41,13 @@
 
 ### 即梦 Seedance
 
-| Model key | Model | Duration | Resolution | Reference assets |
-|-----------|-------|----------|------------|------------------|
-| `seedance2-0-pro-2` | 即梦 Seedance 2.0 Pro | 4–15 秒（默认 5） | 480p / 720p | 图片(≤9) / 视频(≤3) / 音频(≤3)，仅公网 HTTPS URL |
-| `seedance2-5-pro-2` | 即梦 Seedance 2.5 Pro | 15 / 30 秒（默认 15） | 480p / 720p | 图片(≤30，支持人像) / 视频(≤10) / 音频(≤10) |
-| `seedance-mini-2` | 即梦 Seedance Mini 2 | 4–15 秒（默认 5，步长 1） | 480p / 720p | 图片(≤9) / 视频(≤3) / 音频(≤3)，仅公网 HTTPS URL；视频/音频须配图 |
-| `seedance-2.0-720p-3` | 即梦 Seedance 2.0 720p 稳定版（按次收费） | 15 / 30 秒（CLI 默认 15） | 固定 720p | 仅图片(≤9)，公网 URL；不支持视频、音频 |
-| `seedance-2.5-720p-3` | 即梦 Seedance 2.5 720p 稳定版（按次收费） | 5–30 秒（整数，CLI 默认 5） | 固定 720p | 图片(≤30) / 音频(≤10) / 视频(≤10)，公网 URL |
+| Model ID | Duration | Resolution | Reference assets |
+|----------|----------|------------|------------------|
+| `seedance2-0-pro-2` | 4–15 秒（默认 5） | 480p / 720p | 图片(≤9) / 视频(≤3) / 音频(≤3)，仅公网 HTTPS URL |
+| `seedance2-5-pro-2` | 15 / 30 秒（默认 15） | 480p / 720p | 图片(≤30，支持人像) / 视频(≤10) / 音频(≤10) |
+| `seedance-mini-2` | 4–15 秒（默认 5，步长 1） | 480p / 720p | 图片(≤9) / 视频(≤3) / 音频(≤3)，仅公网 HTTPS URL；视频/音频须配图 |
+| `seedance-2.0-720p-3` | 15 / 30 秒（CLI 默认 15） | 固定 720p，按次收费 | 仅图片(≤9)，公网 URL；不支持视频、音频 |
+| `seedance-2.5-720p-3` | 5–30 秒（整数，CLI 默认 5） | 固定 720p，按次收费 | 图片(≤30) / 音频(≤10) / 视频(≤10)，公网 URL |
 
 原有 Pro / Mini 模型画幅：`16:9` / `9:16` / `1:1` / `21:9` / `4:3` / `3:4`（**没有** `adaptive`），默认 `16:9`，分辨率默认 `480p`。两款 720p-3 仅支持 `6:9` / `9:16` / `1:1`，CLI 默认 `6:9`，固定 `720p`；这里的默认秒数、比例是本地 CLI 选择，不是已核实的服务端默认值。
 
@@ -106,12 +106,12 @@
 
 ### MiniMax H3
 
-| Model key | Model | Resolution tier | Reference video |
-|-----------|-------|-----------------|-----------------|
-| `minimax-h3-768p` | MiniMax H3 | 768p | No |
-| `minimax-h3-2k` | MiniMax H3 | 2K | No |
-| `minimax-h3-pro-768p` | MiniMax H3 Pro | 768p | Yes |
-| `minimax-h3-pro-2k` | MiniMax H3 Pro | 2K | Yes |
+| Model ID | Resolution tier | Reference video |
+|----------|-----------------|-----------------|
+| `minimax-h3-768p` | 768p | No |
+| `minimax-h3-2k` | 2K | No |
+| `minimax-h3-pro-768p` | 768p | Yes |
+| `minimax-h3-pro-2k` | 2K | Yes |
 
 MiniMax 时长 4–15 秒；画幅 `16:9` / `9:16` / `1:1` / `21:9` / `4:3` / `3:4` / `adaptive`。清晰度已包含在模型名中，不使用 `--resolution`。
 
