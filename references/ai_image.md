@@ -57,19 +57,18 @@ python {baseDir}/scripts/ai_image.py run \
   --prompt "赛博朋克城市夜景" \
   --resolution 2160x3840
 
-# doubao-seedream-5-0-260128 — manual resolution
+# gemini-nano-banana-3 — 8K，沿用原接口
 python {baseDir}/scripts/ai_image.py run \
-  --model doubao-seedream-5-0-260128 \
-  --prompt "夕阳下的山峦，层次分明" \
-  --proportion 16:9 \
-  --resolution 2k
+  --model gemini-nano-banana-3 \
+  --prompt "雪山与松林全景" \
+  --proportion 4:1 \
+  --resolution 8k
 
-# doubao-seedream-5-0-pro-260628 — manual resolution
+# doubao-seedream-5-5 — OpenAI-compatible size
 python {baseDir}/scripts/ai_image.py run \
-  --model doubao-seedream-5-0-pro-260628 \
-  --prompt "建筑效果图，材质细节清晰" \
-  --proportion 16:9 \
-  --resolution 4k
+  --model doubao-seedream-5-5 \
+  --prompt "白底陶瓷香薰产品图" \
+  --resolution 2048x2048
 ```
 
 ### Image-to-Image (with reference)
@@ -121,8 +120,8 @@ python {baseDir}/scripts/ai_image.py run \
 |--------|-------------|
 | `--model` | Exact model ID from `list-models`; defaults to `gemini-3.1-flash-image-preview` |
 | `--prompt` | Text prompt describing the image (required) |
-| `--proportion` | Aspect ratio, e.g. `16:9`, `1:1`, `9:16` |
-| `--resolution` | Manual-size models: `1k` / `2k` / `4k`; dynamic-size models: `auto` or `WIDTHxHEIGHT` (must meet dynamic-size constraints) |
+| `--proportion` | Aspect ratio, e.g. `16:9`, `1:1`, `9:16`. Do not use with Seedream 5.5. |
+| `--resolution` | See the model rules below; Seedream 5.5 maps `WIDTHxHEIGHT` to `size`. |
 | `--input-images` | Local file path(s) for image-to-image (space-separated) |
 | `--count` | Number of images to generate (default: 1, max: 14). **When > 1, all tasks run in parallel** |
 | `--styles` | Custom styles for multi-image generation, space-separated. E.g. `--styles 写实 卡通 油画` |
@@ -133,18 +132,24 @@ python {baseDir}/scripts/ai_image.py run \
 | Model | Mode | Options |
 |-------|------|---------|
 | `gemini-3.1-flash-image-preview` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
-| `gemini-nano-banana-3` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
+| `gemini-nano-banana-3` | Manual | `1k` / `2k` / `4k` / `8k` (default: `1k`) |
 | `gemini-nano-banana-2.1` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
 | `gemini-3-pro-image-preview` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
-| `doubao-seedream-5-0-260128` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
-| `doubao-seedream-5-0-pro-260628` | Manual | `1k` / `2k` / `4k` (default: `1k`) |
+| `doubao-seedream-5-5` | OpenAI-compatible | `WIDTHxHEIGHT`; omitted or `auto` uses the server default |
+| `doubao-seedream-5-5-b` | OpenAI-compatible | `WIDTHxHEIGHT`; omitted or `auto` uses the server default |
 | **gpt-image-2** | Dynamic | `auto` or custom `WIDTHxHEIGHT`; max edge 3840px, 16px multiples, ratio ≤ 3:1, total 655,360–8,294,400px |
 | **gpt-image-2.6-sunburst** | Dynamic | `auto` or custom `WIDTHxHEIGHT`; max edge 3840px, 16px multiples, ratio ≤ 3:1, total 655,360–8,294,400px |
 | **gpt-image-2.5-flare** | Dynamic | `auto` or custom `WIDTHxHEIGHT`; max edge 3840px, 16px multiples, ratio ≤ 3:1, total 655,360–8,294,400px |
 
 ## Supported Proportions
 
-The CLI accepts `1:1`, `9:16`, `16:9`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, and `21:9` for the models above. An explicit pixel size overrides the proportion hint on dynamic-size models. The new IDs use the existing manual-size request format; CLI options do not establish server-side support for every combination. In results, `resolution` records the submitted setting, not measured output dimensions.
+现有图片接口接受 `1:1`、`9:16`、`16:9`、`2:3`、`3:2`、`3:4`、`4:3`、`4:5`、`5:4`、`21:9`。`gemini-nano-banana-3` 额外接受 `1:4`、`4:1`、`1:8`、`8:1`，仍发往 `/api/v1/imageToImage`，请求字段仍是 `model`、`prompt`、`proportion`、`resolution` 以及可选的 `original_image`。不接入桌面对接文档中的其他参数或路由。动态尺寸模型指定像素尺寸时覆盖比例提示。结果 `resolution` 记的是提交的设置，不是实测尺寸。
+
+## Seedream 5.5：OpenAI 兼容接口
+
+- `doubao-seedream-5-5` 和 `doubao-seedream-5-5-b` 只走 Aimaxhug 的 OpenAI 兼容接口。文生图调用 `POST https://api.aimaxhug.cloud/v1/images/generations`，JSON 提交 `model`、`prompt` 和可选 `size`。参考图编辑调用 `POST https://api.aimaxhug.cloud/v1/images/edits`，使用同名表单字段和 `image[]` 文件字段。不发送旧豆包的比例、分辨率或上传对象字段。
+- CLI 用 `--resolution WIDTHxHEIGHT` 指定画幅并映射到 `size`；不传或传 `auto` 时由服务端决定。不套用 GPT 图像的尺寸上限，实际可用尺寸以服务端响应为准。响应兼容 `data[].url` 与 `data[].b64_json`：直链可以直接展示；Base64 原图不重新压缩，保存到 `SKILL_OUTPUT_DIR` 或项目的 `output/imagegen/`。
+- 两款 Seedream 5.0 模型已从本技能移除，不做别名映射。`doubao-seedream-5-5-b` 只在用户明确指定且用于合规、非露骨商品展示时调用；禁止色情或露骨内容，违规按平台规则封禁及清退，账户处理由服务端负责。不得把它作为失败后的备用模型。
 
 ## Model Recommendation
 
@@ -152,8 +157,7 @@ The CLI accepts `1:1`, `9:16`, `16:9`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`,
 |----------|-------------------|
 | **Default** | `gemini-3.1-flash-image-preview` |
 | **Higher quality** | `gemini-3-pro-image-preview` |
-| **细节丰富/色彩鲜艳** | `doubao-seedream-5-0-260128` |
-| **更高品质/复杂场景** | `doubao-seedream-5-0-pro-260628` |
+| **Seedream 5.5 图像生成/编辑** | `doubao-seedream-5-5` |
 | **Photo-realistic / art style** | gpt-image-2 |
 
 ### gpt-image-2 Dynamic Size Reference

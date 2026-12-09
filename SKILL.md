@@ -1,6 +1,6 @@
 ---
 name: aimaxhug-generation
-version: 1.1.0
+version: 1.2.0
 display_name: aimaxhug AI 媒体工具
 display_name_en: aimaxhug AI Media Toolkit
 description_zh: 使用项目内的 Python CLI，通过 Aimaxhug API 生成和编辑图片、生成视频与音频、克隆声音、上传文件、将 HTML 转为图片，并进行百度联网搜索、短视频链接解析及抖音/小红书数据查询。
@@ -29,6 +29,7 @@ metadata:
   endpoints:
     - https://base-api-2.aimaxhug.com
     - https://apis.aimaxhug.cloud
+    - https://api.aimaxhug.cloud
     - https://api.aimaxhug.cloud/social
 ---
 
@@ -187,8 +188,9 @@ python scripts/ai_image.py list-models
 cd <项目根目录>
 
 # 文生图
-python scripts/ai_image.py run --model gemini-nano-banana-3 --prompt "提示词" --proportion 16:9 --resolution 1k
+python scripts/ai_image.py run --model gemini-nano-banana-3 --prompt "横向长幅的雪山全景" --proportion 4:1 --resolution 8k
 python scripts/ai_image.py run --model gemini-nano-banana-2.1 --prompt "提示词" --proportion 4:5 --resolution 1k
+python scripts/ai_image.py run --model doubao-seedream-5-5 --prompt "白底陶瓷香薰产品图" --resolution 2048x2048
 
 # 图生图
 python scripts/ai_image.py run --model gemini-3-pro-image-preview --prompt "编辑指令" --input-images photo.jpg --proportion 16:9 --resolution 4k
@@ -203,6 +205,10 @@ python scripts/ai_image.py run --model gpt-image-2 --prompt "赛博朋克城市"
 python scripts/ai_image.py run --model gemini-3.1-flash-image-preview --prompt "一只猫" --count 3 --proportion 1:1 --resolution 4k
 python scripts/ai_image.py run --model gemini-3.1-flash-image-preview --prompt "一只猫" --count 3 --styles 写实 卡通 油画 --proportion 1:1 --resolution 4k
 ```
+
+`gemini-nano-banana-3` 沿用原生图接口和请求字段，只新增 `8k` 与 `1:4`、`4:1`、`1:8`、`8:1`。`doubao-seedream-5-5` 和 `doubao-seedream-5-5-b` 使用 OpenAI 兼容的图片生成/编辑接口，不走旧豆包格式；用 `--resolution WIDTHxHEIGHT` 指定画幅，不传 `--proportion`。两款旧的 Seedream 5.0 模型已从技能移除，不做别名映射或自动回退。
+
+`doubao-seedream-5-5-b` 不作为自动推荐或备用模型，仅在用户明确指定、且请求为合规非露骨的商品展示（如封装商品和包装图）时使用。不生成色情或露骨内容；违反平台规则按规定封禁及清退，账户处理由服务端执行。
 
 > ⭐ **多图生成规则**：
 > - `--count N` = 一次生成 N 张图，**脚本自动并行执行**，不需要逐张跑
@@ -315,8 +321,8 @@ python scripts/muse_video.py run --prompt "参考源视频动作生成连贯画�
 | 默认首选 | `gemini-3.1-flash-image-preview` — 标准图像生成 |
 | 指定 3 或 2.1 | `gemini-nano-banana-3` 或 `gemini-nano-banana-2.1` — 按所选 ID 提交，不互换 |
 | 更高画质 | `gemini-3-pro-image-preview` |
-| 细节丰富/色彩鲜艳 | `doubao-seedream-5-0-260128` — 手动选 1k/2k/4k，支持10种比例 |
-| 更高品质/复杂场景 | `doubao-seedream-5-0-pro-260628` — 手动选 1k/2k/4k，支持10种比例 |
+| 使用 Seedream 5.5 生成或编辑 | `doubao-seedream-5-5` — OpenAI 兼容格式 |
+| 明确指定且仅用于合规非露骨商品展示 | `doubao-seedream-5-5-b` — OpenAI 兼容格式，不自动选用 |
 | 照片级写实/艺术风格 | **gpt-image-2** — 支持 `auto` 或自定义 `WIDTHxHEIGHT` 动态像素尺寸（最大 3840px，须为16的倍数） |
 | gpt-image-2 升级版 | **gpt-image-2.6-sunburst** — `auto` 或自定义 `WIDTHxHEIGHT` 动态像素尺寸 |
 | gpt-image-2 升级版 | **gpt-image-2.5-flare** — `auto` 或自定义 `WIDTHxHEIGHT` 动态像素尺寸 |

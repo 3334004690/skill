@@ -33,6 +33,7 @@ INDEX.md                 ← 技能索引
 AUTH.md                  ← API 授权配置说明
 scripts/
   ai_image.py            ← 生图脚本
+  openai_images.py       ← Seedream 5.5 的 OpenAI 兼容图片协议
   minimax_video.py       ← 视频生成脚本（即梦 Seedance、MiniMax H3）
   omni_video.py          ← Omni 三个视频模型的独立调用脚本
   muse_video.py          ← muse-video-pro，支持首尾帧、多图、视频参考与人物静音

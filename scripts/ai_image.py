@@ -43,10 +43,12 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import openai_images
 from shared_client import AimaxhugClient, AimaxhugError, require_requests
 from shared_markers import mark_url
 from shared_menus import ratio_choices, render_menu
@@ -84,6 +86,7 @@ AUTO_STYLES = [
 # ---------------------------------------------------------------------------
 
 DEFAULT_MODEL = "gemini-3.1-flash-image-preview"
+GEMINI_3_MODEL = "gemini-nano-banana-3"
 
 MODELS = {
     DEFAULT_MODEL: {
@@ -93,11 +96,11 @@ MODELS = {
         "resolutions": ["1k", "2k", "4k"],
         "default_resolution": "1k",
     },
-    "gemini-nano-banana-3": {
+    GEMINI_3_MODEL: {
         "desc": "图像生成和参考图编辑",
-        "proportions": list(ALL_PROPORTIONS),
+        "proportions": ALL_PROPORTIONS + ["1:4", "4:1", "1:8", "8:1"],
         "resolution_mode": "manual",
-        "resolutions": ["1k", "2k", "4k"],
+        "resolutions": ["1k", "2k", "4k", "8k"],
         "default_resolution": "1k",
     },
     "gemini-nano-banana-2.1": {
@@ -114,19 +117,15 @@ MODELS = {
         "resolutions": ["1k", "2k", "4k"],
         "default_resolution": "1k",
     },
-    "doubao-seedream-5-0-260128": {
-        "desc": "高品质图像生成，细节丰富、色彩鲜艳",
-        "proportions": ["1:1", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "21:9"],
-        "resolution_mode": "manual",
-        "resolutions": ["1k", "2k", "4k"],
-        "default_resolution": "1k",
+    "doubao-seedream-5-5": {
+        "desc": "图像生成与编辑（OpenAI 兼容接口）",
+        "protocol": "openai",
+        "resolution_mode": "openai_size",
     },
-    "doubao-seedream-5-0-pro-260628": {
-        "desc": "更高品质图像生成，细节与复杂场景表现更强",
-        "proportions": ["1:1", "9:16", "16:9", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "21:9"],
-        "resolution_mode": "manual",
-        "resolutions": ["1k", "2k", "4k"],
-        "default_resolution": "1k",
+    openai_images.RESTRICTED_MODEL: {
+        "desc": openai_images.RESTRICTED_USE,
+        "protocol": "openai",
+        "resolution_mode": "openai_size",
     },
     "gpt-image-2": {
         "desc": "照片级写实、精准构图、艺术风格",
@@ -318,15 +317,18 @@ def cmd_list_models(args):
                           "可以指定模型 ID，也可以说用途，让我帮你选。", ("模型 ID", "适合什么需求")))
         return
     model = MODELS[args.model]
+    ratios = "通过像素尺寸确定画幅" if model.get("protocol") == "openai" else ratio_choices(model["proportions"])
     if model["resolution_mode"] == "manual":
         quality = f"**默认 {model['default_resolution'].upper()}**；可选 " + " / ".join(value.upper() for value in model["resolutions"])
     else:
         quality = "**自动安排尺寸**；也可以告诉我成品用途或需要的尺寸"
     rows = [("✍️ 画面内容", "描述想画什么，或想把现有图片改成什么样"),
-            ("🖼️ 画面比例", ratio_choices(model["proportions"])),
+            ("🖼️ 画面比例", ratios),
             ("✨ 清晰度", quality), ("🔢 图片数量", "**默认 1 张**；一次可做 1–14 张"),
             ("🎨 画面风格", "写实、卡通、油画等；多张图片可用不同风格"),
             ("📎 参考图片", "可选：发来想参考或修改的图片，说明哪些内容要保留")]
+    if args.model == openai_images.RESTRICTED_MODEL:
+        rows.append(("使用限制", openai_images.RESTRICTED_USE))
     title = f"🎨 图片创作 · {args.model}"
     print(render_menu(title, rows, "告诉我想画什么、做几张；其他设置可以交给我。"))
 
@@ -343,7 +345,7 @@ def add_generate_args(p):
     p.add_argument("--proportion", default=None,
                    help="比例，如 16:9、1:1、9:16 等")
     p.add_argument("--resolution", default=None,
-                   help="分辨率：普通模型用 1k/2k/4k；gpt-image-2 用 auto 或 WIDTHxHEIGHT")
+                   help="分辨率：支持项见 list-models；Seedream 5.5 使用 auto 或 WIDTHxHEIGHT")
     p.add_argument("--input-images", nargs="+", default=None,
                    help="本地图片路径，传了=图生图，不传=文生图")
     p.add_argument("--count", type=int, default=1,
@@ -364,9 +366,17 @@ def cmd_run(args):
         print(f"Error: 未知模型: {args.model}", file=sys.stderr)
         sys.exit(1)
 
-    model_props = model.get("proportions", ALL_PROPORTIONS)
+    if args.model == GEMINI_3_MODEL and args.resolution:
+        args.resolution = args.resolution.lower()
+
+    openai_protocol = model.get("protocol") == "openai"
+    model_props = model.get("proportions", ())
     proportion = args.proportion
     count = args.count or 1
+
+    if openai_protocol and proportion:
+        print("Error: Seedream 5.5 不接受 --proportion；请用 --resolution WIDTHxHEIGHT 指定画幅。", file=sys.stderr)
+        sys.exit(1)
 
     # Cap count at 14
     MAX_COUNT = 14
@@ -412,16 +422,32 @@ def cmd_run(args):
                 for error in errors:
                     print(f"   - {error}", file=sys.stderr)
                 sys.exit(1)
+    elif openai_protocol:
+        if args.resolution and args.resolution != "auto" and not re.fullmatch(r"[1-9]\d*x[1-9]\d*", args.resolution):
+            print("Error: Seedream 5.5 分辨率必须为 auto 或 WIDTHxHEIGHT，例如 2048x2048。", file=sys.stderr)
+            sys.exit(1)
+        if not args.prompt.strip():
+            print("Error: 提示词不能为空。", file=sys.stderr)
+            sys.exit(1)
     elif args.resolution:
         print(f"Warning: {args.model} 不支持手动选择分辨率，忽略 --resolution", file=sys.stderr)
 
-    # Upload input images once (shared across all parallel tasks)
+    if args.model == openai_images.RESTRICTED_MODEL:
+        print(openai_images.RESTRICTED_USE, file=sys.stderr)
+
+    client = AimaxhugClient()
     input_data = None
-    if args.input_images:
-        input_data = []
-        for path in args.input_images:
-            data = upload_file(AimaxhugClient(), path)
-            input_data.append(data)
+    if openai_protocol:
+        try:
+            references = openai_images.load_references(args.input_images)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
+        run_request = partial(openai_images.generate, client, references=references)
+    else:
+        if args.input_images:
+            input_data = [upload_file(client, path) for path in args.input_images]
+        run_request = partial(generate_one, client, total=count)
 
     # --- Build prompts for each image ---
     styles = args.styles
@@ -442,18 +468,17 @@ def cmd_run(args):
             prompts.append(f"{args.prompt}，{s}")
 
     # --- Build request bodies ---
-    client = AimaxhugClient()
-    bodies = []
-    for prompt in prompts:
-        body = build_body(args.model, prompt, proportion, args.resolution, input_data)
-        bodies.append(body)
+    if openai_protocol:
+        bodies = [openai_images.build_request(args.model, prompt.strip(), args.resolution) for prompt in prompts]
+    else:
+        bodies = [build_body(args.model, prompt, proportion, args.resolution, input_data) for prompt in prompts]
 
     # --- Execute ---
     if count == 1:
         # Single: show fake progress bar, generate, display
         print(f"🚀 正在使用 {args.model} 生成...", file=sys.stderr)
         show_progress_single()
-        result = generate_one(client, bodies[0], 1, 1)
+        result = run_request(bodies[0], index=1)
         _display_results([(0, result)], bodies[0], input_data, args.json)
     else:
         # Multi: parallel execution
@@ -461,7 +486,7 @@ def cmd_run(args):
         results = []
         with ThreadPoolExecutor(max_workers=min(count, 10)) as pool:
             futures = {
-                pool.submit(generate_one, client, body, i + 1, count): i
+                pool.submit(run_request, body, index=i + 1): i
                 for i, body in enumerate(bodies)
             }
             for future in as_completed(futures):
@@ -482,7 +507,7 @@ def _display_results(results, body, input_data, json_output):
     """Display generation results — single or multi-image."""
     model_id = body["model"]
     proportion = body.get("proportion")
-    resolution = body.get("resolution", "")
+    resolution = body.get("resolution", body.get("size", ""))
     successes = [r for _, r in results if r["success"]]
     failures = [r for _, r in results if not r["success"]]
     total = len(results)
@@ -502,6 +527,7 @@ def _display_results(results, body, input_data, json_output):
                 "model": model_id,
                 "proportion": proportion,
                 "resolution": resolution,
+                **{field: r[field] for field in ("images", "warnings") if field in r},
             })
         print(json_mod.dumps(output, indent=2, ensure_ascii=False))
         return
@@ -512,11 +538,7 @@ def _display_results(results, body, input_data, json_output):
         r = successes[0]
         print("✅ 生成成功！")
         print("━" * 40)
-        if r.get("local_path"):
-            print(f"  💾 已保存: {r['local_path']}")
-        print(f"  📍 {r['image_url']}")
-        print(f"  IMAGE_MARKED: {r['markedUrl']}")
-        print(f"  🖼️  ![](r['image_url'])")
+        _display_images(r)
         print("━" * 40)
         print(f"  📐 比例: {proportion or '默认'}")
         print(f"  🤖 模型: {model_id}")
@@ -525,19 +547,17 @@ def _display_results(results, body, input_data, json_output):
         for i, r in enumerate(successes):
             style_label = r.get("style_label") or f"图{i + 1}"
             print(f"━━━ [{i + 1}/{total}] {style_label} ━━━")
-            if r.get("local_path"):
-                print(f"  💾 已保存: {r['local_path']}")
-            print(f"  📍 {r['image_url']}")
-            print(f"  IMAGE_MARKED: {r['markedUrl']}")
-            print(f"  🖼️  ![](r['image_url'])")
+            _display_images(r)
             print()
         print(f"🤖 模型: {model_id}")
         print(f"📐 比例: {proportion or '默认'}")
 
     # Machine-readable marker: locally saved artifacts, consumed by the host app.
     for _, r in results:
-        if r["success"] and r.get("local_path"):
-            print(f"IMAGE_SAVED: {r['local_path']}")
+        if r["success"]:
+            for image in r.get("images", [r]):
+                if image.get("local_path"):
+                    print(f"IMAGE_SAVED: {image['local_path']}")
 
     if failures:
         print(f"\n⚠️ {len(failures)} 张生成失败:")
@@ -549,6 +569,18 @@ def _display_results(results, body, input_data, json_output):
         for i, img in enumerate(input_data):
             print(f"  [{i + 1}] {img['tmp_url']}")
             print(f"      ![]({img['tmp_url']})")
+
+
+def _display_images(result):
+    for image in result.get("images", [result]):
+        if image.get("local_path"):
+            print(f"  💾 已保存: {image['local_path']}")
+        if image.get("image_url"):
+            print(f"  📍 {image['image_url']}")
+            print(f"  IMAGE_MARKED: {image['markedUrl']}")
+            print(f"  🖼️  ![]({image['image_url']})")
+    for warning in result.get("warnings", []):
+        print(f"  ⚠️ {warning}")
 
 
 # ---------------------------------------------------------------------------
