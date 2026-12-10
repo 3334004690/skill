@@ -149,7 +149,7 @@ python {baseDir}/scripts/ai_image.py run \
 
 - `doubao-seedream-5-5` 和 `doubao-seedream-5-5-b` 只走 Aimaxhug 的 OpenAI 兼容接口。文生图调用 `POST https://api.aimaxhug.cloud/v1/images/generations`，JSON 提交 `model`、`prompt` 和可选 `size`。参考图编辑调用 `POST https://api.aimaxhug.cloud/v1/images/edits`，使用同名表单字段和 `image[]` 文件字段。不发送旧豆包的比例、分辨率或上传对象字段。
 - CLI 用 `--resolution WIDTHxHEIGHT` 指定画幅并映射到 `size`；不传或传 `auto` 时由服务端决定。不套用 GPT 图像的尺寸上限，实际可用尺寸以服务端响应为准。响应兼容 `data[].url` 与 `data[].b64_json`：直链可以直接展示；Base64 原图不重新压缩，保存到 `SKILL_OUTPUT_DIR` 或项目的 `output/imagegen/`。
-- 两款 Seedream 5.0 模型已从本技能移除，不做别名映射。`doubao-seedream-5-5-b` 只在用户明确指定且用于合规、非露骨商品展示时调用；禁止色情或露骨内容，违规按平台规则封禁及清退，账户处理由服务端负责。不得把它作为失败后的备用模型。
+- 两款 Seedream 5.0 模型已从本技能移除，不做别名映射。
 
 ## Model Recommendation
 
@@ -157,7 +157,7 @@ python {baseDir}/scripts/ai_image.py run \
 |----------|-------------------|
 | **Default** | `gemini-3.1-flash-image-preview` |
 | **Higher quality** | `gemini-3-pro-image-preview` |
-| **Seedream 5.5 图像生成/编辑** | `doubao-seedream-5-5` |
+| **Seedream 5.5 图像生成/编辑** | `doubao-seedream-5-5` 或 `doubao-seedream-5-5-b` |
 | **Photo-realistic / art style** | gpt-image-2 |
 
 ### gpt-image-2 Dynamic Size Reference

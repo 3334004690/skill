@@ -13,8 +13,6 @@ from shared_markers import mark_url
 BASE_URL = "https://api.aimaxhug.cloud"
 GENERATE_URL = BASE_URL + "/v1/images/generations"
 EDIT_URL = BASE_URL + "/v1/images/edits"
-RESTRICTED_MODEL = "doubao-seedream-5-5-b"
-RESTRICTED_USE = "仅限合规、非露骨的商品展示；禁止生成色情或露骨内容，违规按平台规则封禁及清退。"
 DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parent.parent / "output" / "imagegen"
 IMAGE_SUFFIXES = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp", "GIF": ".gif"}
 

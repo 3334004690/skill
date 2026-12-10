@@ -122,8 +122,8 @@ MODELS = {
         "protocol": "openai",
         "resolution_mode": "openai_size",
     },
-    openai_images.RESTRICTED_MODEL: {
-        "desc": openai_images.RESTRICTED_USE,
+    "doubao-seedream-5-5-b": {
+        "desc": "图像生成与编辑（OpenAI 兼容接口）",
         "protocol": "openai",
         "resolution_mode": "openai_size",
     },
@@ -327,8 +327,6 @@ def cmd_list_models(args):
             ("✨ 清晰度", quality), ("🔢 图片数量", "**默认 1 张**；一次可做 1–14 张"),
             ("🎨 画面风格", "写实、卡通、油画等；多张图片可用不同风格"),
             ("📎 参考图片", "可选：发来想参考或修改的图片，说明哪些内容要保留")]
-    if args.model == openai_images.RESTRICTED_MODEL:
-        rows.append(("使用限制", openai_images.RESTRICTED_USE))
     title = f"🎨 图片创作 · {args.model}"
     print(render_menu(title, rows, "告诉我想画什么、做几张；其他设置可以交给我。"))
 
@@ -431,9 +429,6 @@ def cmd_run(args):
             sys.exit(1)
     elif args.resolution:
         print(f"Warning: {args.model} 不支持手动选择分辨率，忽略 --resolution", file=sys.stderr)
-
-    if args.model == openai_images.RESTRICTED_MODEL:
-        print(openai_images.RESTRICTED_USE, file=sys.stderr)
 
     client = AimaxhugClient()
     input_data = None

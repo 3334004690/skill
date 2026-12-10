@@ -123,7 +123,20 @@ class ModelIdTests(unittest.TestCase):
                 self.assertIn(value, error)
             client.assert_not_called()
 
+    def test_seedream_models_have_the_same_catalog_and_menu_settings(self):
+        standard = "doubao-seedream-5-5"
+        variant = "doubao-seedream-5-5-b"
+        code, output, _ = self.cli(ai_image, "list-models", "--json")
+        self.assertEqual(code, 0)
+        models = json.loads(output)["models"]
+        self.assertEqual(models[variant], models[standard])
+        standard_code, standard_menu, _ = self.cli(ai_image, "list-models", "--model", standard)
+        variant_code, variant_menu, _ = self.cli(ai_image, "list-models", "--model", variant)
+        self.assertEqual((standard_code, variant_code), (0, 0))
+        self.assertEqual(variant_menu, standard_menu.replace(standard, variant))
+
     def test_seedream_generations_use_openai_json_for_both_models(self):
+        logs = {}
         for model_id in ("doubao-seedream-5-5", "doubao-seedream-5-5-b"):
             with self.subTest(model_id=model_id), \
                     patch.object(ai_image, "AimaxhugClient") as client, \
@@ -144,8 +157,8 @@ class ModelIdTests(unittest.TestCase):
                 self.assertEqual(result["model"], model_id)
                 self.assertEqual(result["image_url"], first)
                 self.assertEqual([image["image_url"] for image in result["images"]], [first, second])
-                if model_id == "doubao-seedream-5-5-b":
-                    self.assertIn("禁止生成色情或露骨内容", log)
+                logs[model_id] = log.replace(model_id, "<model>")
+        self.assertEqual(logs.get("doubao-seedream-5-5-b"), logs.get("doubao-seedream-5-5"))
 
     def test_seedream_edit_sends_multipart_and_saves_base64_original(self):
         model_id = "doubao-seedream-5-5"

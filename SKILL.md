@@ -208,8 +208,6 @@ python scripts/ai_image.py run --model gemini-3.1-flash-image-preview --prompt "
 
 `gemini-nano-banana-3` 沿用原生图接口和请求字段，只新增 `8k` 与 `1:4`、`4:1`、`1:8`、`8:1`。`doubao-seedream-5-5` 和 `doubao-seedream-5-5-b` 使用 OpenAI 兼容的图片生成/编辑接口，不走旧豆包格式；用 `--resolution WIDTHxHEIGHT` 指定画幅，不传 `--proportion`。两款旧的 Seedream 5.0 模型已从技能移除，不做别名映射或自动回退。
 
-`doubao-seedream-5-5-b` 不作为自动推荐或备用模型，仅在用户明确指定、且请求为合规非露骨的商品展示（如封装商品和包装图）时使用。不生成色情或露骨内容；违反平台规则按规定封禁及清退，账户处理由服务端执行。
-
 > ⭐ **多图生成规则**：
 > - `--count N` = 一次生成 N 张图，**脚本自动并行执行**，不需要逐张跑
 > - `--styles 风格1 风格2 ...` = 可选，指定每张图的风格
@@ -321,8 +319,7 @@ python scripts/muse_video.py run --prompt "参考源视频动作生成连贯画�
 | 默认首选 | `gemini-3.1-flash-image-preview` — 标准图像生成 |
 | 指定 3 或 2.1 | `gemini-nano-banana-3` 或 `gemini-nano-banana-2.1` — 按所选 ID 提交，不互换 |
 | 更高画质 | `gemini-3-pro-image-preview` |
-| 使用 Seedream 5.5 生成或编辑 | `doubao-seedream-5-5` — OpenAI 兼容格式 |
-| 明确指定且仅用于合规非露骨商品展示 | `doubao-seedream-5-5-b` — OpenAI 兼容格式，不自动选用 |
+| 使用 Seedream 5.5 生成或编辑 | `doubao-seedream-5-5` 或 `doubao-seedream-5-5-b` — OpenAI 兼容格式 |
 | 照片级写实/艺术风格 | **gpt-image-2** — 支持 `auto` 或自定义 `WIDTHxHEIGHT` 动态像素尺寸（最大 3840px，须为16的倍数） |
 | gpt-image-2 升级版 | **gpt-image-2.6-sunburst** — `auto` 或自定义 `WIDTHxHEIGHT` 动态像素尺寸 |
 | gpt-image-2 升级版 | **gpt-image-2.5-flare** — `auto` 或自定义 `WIDTHxHEIGHT` 动态像素尺寸 |
