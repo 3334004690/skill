@@ -3,7 +3,7 @@
 import math
 from decimal import Decimal
 
-from video_catalog import INVALID_ROW, UNITS, cell, fields, is_reference, selection_params, validate_choices
+from video_catalog import INVALID_ROW, cell, fields, is_reference, menu, selection_params, validate_choices
 
 
 PREFERENCES = {"price": "预计总价最低", "success": "24 小时成功率最高",
@@ -124,7 +124,7 @@ def recommend(rows, needs, counts, brand, model, prefer, limit):
         candidates.sort(key=lambda item: item["model_name"] != model)
     note = None
     if prefer == "price" and not comparable:
-        note = "请先确定成片时长再比较总价。当前按成功率展示，未混合比较按次与按秒单价。"
+        note = "请先告诉我想生成多少秒的视频，方便按预算推荐。"
     if prefer == "speed" and candidates and not candidates[0]["recent_avg_latency_ms"] and not model:
         note = "缺少近期平均耗时，无法判定最快模型。"
     return {"preference": prefer, "requested_model": model, "incompatible_reason": reason,
@@ -138,19 +138,5 @@ def recommendation_table(result):
                      "以下仅为替代建议，未切换或提交。")
     if result["note"]:
         lines.append(result["note"])
-    if not result["candidates"]:
-        return "\n".join(lines + ["暂无满足当前条件的模型，请核对最新目录与需求。"])
-    lines.extend(["", "| 模型 | 完整模型 ID | 分辨率 | 计费单价 | 预估总价 | 24 小时成功率 | 近期平均耗时 | 平台推荐 |",
-                  "|---|---|---|---:|---:|---:|---:|---|"])
-    for item in result["candidates"]:
-        ms, n = item["recent_avg_latency_ms"], item["recent_latency_count"]
-        latency = f"{ms/1000:.1f} 秒" if ms else "—"
-        if n and ms:
-            latency += f"（近 {n} 次）"
-        total = item["estimated_cny"]
-        rate = item["success_rate"]
-        values = [item["display_name"], item["model_name"], item["resolution"] or "统一价",
-                  f"¥{item['price_cny']}/{UNITS[item['billing_unit']]}", "¥" + total if total is not None else "待定",
-                  f"{rate}%" if rate else "—", latency, "推荐" if item["recommended"] else "—"]
-        lines.append("| " + " | ".join(map(cell, values)) + " |")
-    return "\n".join(lines).strip()
+    lines.append(menu([item["model_doc"] for item in result["candidates"]]))
+    return "\n\n".join(lines)

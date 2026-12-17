@@ -66,25 +66,46 @@ class CatalogTests(unittest.TestCase):
         text = output.getvalue()
         return code, json.loads(text) if "--json" in args else text
 
-    def test_list_is_public_live_preserves_order_and_all_rates(self):
+    def test_list_is_public_live_preserves_order_and_shows_only_three_columns(self):
         with patch("requests.get") as get, patch.object(video, "AimaxhugClient") as paid:
             get.return_value.status_code = 200
             get.return_value.json.return_value = self.rows
             code, table = self.cli("list-models")
             self.assertEqual(code, 0)
             self.assertLess(table.index(self.model), table.index("test-public-b"))
-            for term in ("88.25%", "按秒", "按次", "low ¥0.015/秒", "9 秒起 ¥0.03/秒",
-                         "high ¥2/次", "含参考视频 ¥3/次", r"示例 \| 模型"):
-                self.assertIn(term, table)
+            self.assertEqual(table.strip(), catalog.menu(self.rows))
+            self.assertEqual(table.splitlines()[0], "| 模型名称 | 模型 ID | 备注 |")
+            self.assertIn(r"| 示例 \| 模型 | test-public-a | 演示模型 素材有特殊要求 |", table)
+            self.assertEqual(table.count("https://docs.aimaxhug.cloud/#video-models"), 1)
+            for term in ("88.25%", "计费方式", "¥", "按秒", "按次", "预估总价", "近期平均耗时"):
+                self.assertNotIn(term, table)
             get.assert_called_once_with("https://apis.aimaxhug.cloud/v1/video-models", timeout=25,
                                         allow_redirects=False, auth=catalog.anonymous)
             code, model = self.cli("list-models", "--model", self.model, "--json")
             self.assertEqual(model, self.row)
             self.assertEqual(self.cli("list-models", "--json")[1], self.rows)
             detail = self.cli("list-models", "--model", self.model)[1]
-            for term in ("必填", "可选", "禁用", "素材有特殊要求", "动态文案", "max_reference_total"):
-                self.assertIn(term, detail)
+            self.assertEqual(detail.strip(), catalog.menu([self.row]))
+            self.assertNotIn("动态文案", detail)
+            self.assertEqual(model["docs"]["required"][1]["description"], "动态文案")
             paid.assert_not_called()
+
+    def test_notes_fallback_and_price_page(self):
+        self.row.update(description=None, notes=[])
+        self.assertIn("| test-public-a | — |", catalog.menu(self.rows))
+        self.row.update(description="清晨场景，各档单价见 resolutions，支持参考图。", notes=["素材限制", "素材限制"])
+        self.assertEqual(catalog.remarks(self.row), "清晨场景，支持参考图。 素材限制")
+        self.row.update(description="可用，单价 ¥7/秒，成功率 88.25%，支持参考图。", notes=[])
+        self.assertEqual(catalog.remarks(self.row), "可用，支持参考图。")
+
+    def test_recommendations_use_same_table_and_keep_metrics_internal(self):
+        with patch.object(video, "fetch_models", return_value=self.rows):
+            code, text = self.cli("recommend", "--prefer", "success")
+            self.assertEqual(code, 0)
+            self.assertEqual(text.strip(), catalog.menu(list(reversed(self.rows))))
+            data = self.cli("recommend", "--prefer", "success", "--json")[1]
+            self.assertEqual(data["candidates"][0]["success_rate"], 99)
+            self.assertIn("resolutions", data["candidates"][0]["model_doc"])
 
     def test_no_stale_fallback_or_submit_when_unavailable(self):
         with patch("requests.get") as get, patch.object(video, "AimaxhugClient") as paid:

@@ -34,7 +34,7 @@ AUTH.md                  ← API 授权配置说明
 scripts/
   ai_image.py            ← 生图脚本
   openai_images.py       ← Seedream 5.5 的 OpenAI 兼容图片协议
-  ai_video.py            ← 在线模型与报价、生成、任务查询
+  ai_video.py            ← 在线模型与备注、生成、任务查询
   video_catalog.py       ← 实时目录、表格和按模型校验参数
   video_recommend.py     ← 根据需求、报价、成功率、耗时或平台标记推荐模型
   video_duration.py      ← 实测本地或远程视频时长

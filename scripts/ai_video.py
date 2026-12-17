@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 from shared_client import AimaxhugClient, AimaxhugError
 from shared_markers import mark_url
-from video_catalog import INVALID_ROW, build_body, corrected_body, details, fetch_models, matching_models, menu, select_model
+from video_catalog import INVALID_ROW, build_body, corrected_body, fetch_models, matching_models, menu, select_model
 from video_recommend import PREFERENCES, recommend, recommendation_table
 
 
@@ -313,9 +313,9 @@ def emit(result, as_json):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="动态查询视频模型、校验参数、提交和查询视频任务")
     sub = parser.add_subparsers(dest="command", required=True)
-    listing = sub.add_parser("list-models", help="实时获取模型与报价，无需 API Key")
+    listing = sub.add_parser("list-models", help="列出视频模型名称、ID 和备注，无需 API Key")
     choice = listing.add_mutually_exclusive_group()
-    choice.add_argument("--model", help="按完整 ID 查看该模型的参数与约束")
+    choice.add_argument("--model", help="按完整 ID 查看该模型，配合 --json 获取完整参数文档")
     choice.add_argument("--match", help="按完整参数 JSON 筛选可提交的候选模型，- 表示从标准输入读取")
     suggest = sub.add_parser("recommend", help="根据最新文档和需求推荐，绝不提交")
     suggest.add_argument("--needs", default="{}", help="从文档选出的需求参数 JSON，可以只填一部分")
@@ -351,7 +351,7 @@ def main(argv=None):
             rows = fetch_models()
             if args.model is not None:
                 row = select_model(rows, args.model)
-                print(json.dumps(row, ensure_ascii=False, indent=2) if args.json else details(row))
+                print(json.dumps(row, ensure_ascii=False, indent=2) if args.json else menu([row]))
             else:
                 if args.match is not None:
                     rows = matching_models(rows, read_params(args.match))

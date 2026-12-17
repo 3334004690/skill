@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 import math
+import re
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
@@ -12,7 +13,7 @@ from video_duration import media_url
 
 
 CATALOG_URL = "https://apis.aimaxhug.cloud/v1/video-models"
-UNITS = {"second": "秒", "request": "次"}
+MODEL_PAGE = "[查看各模型的实时价格和成功率](https://docs.aimaxhug.cloud/#video-models)"
 
 
 def anonymous(request):
@@ -76,67 +77,45 @@ def cell(value):
     return " ".join(value.split()).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("|", r"\|")
 
 
-def price_options(row):
-    for tier in row.get("resolutions") or []:
-        label = tier.get("resolution") or "统一价"
-        base = f"{label} ≤{tier['max_seconds']} 秒" if tier.get("max_seconds") is not None else label
-        yield base, tier
-        if tier.get("video_reference"):
-            yield f"{label} 含参考视频", tier["video_reference"]
-        if tier.get("long_duration"):
-            longer = tier["long_duration"]
-            yield f"{label} {longer['min_seconds']} 秒起", longer
-
-
-def price_columns(row):
-    units, prices = [], []
-    for label, rate in price_options(row):
-        unit = UNITS.get(rate.get("billing_unit"))
-        amount = rate.get("price_cny")
-        if not unit or type(amount) not in (int, float) or not math.isfinite(amount) or amount < 0:
-            raise ValueError("存在无法识别的计费方式或金额")
-        if unit not in units:
-            units.append(unit)
-        prices.append(f"{cell(label)} ¥{amount}/{unit}")
-    if not prices:
+def validate_prices(row):
+    tiers = row.get("resolutions")
+    if not tiers:
         raise ValueError("模型暂无有效报价")
-    return " / ".join("按" + unit for unit in units), "；".join(prices)
+    for tier in tiers:
+        for rate in (tier, tier.get("video_reference"), tier.get("long_duration")):
+            if rate is None:
+                continue
+            amount = rate.get("price_cny")
+            if (rate.get("billing_unit") not in ("second", "request")
+                    or type(amount) not in (int, float) or not math.isfinite(amount) or amount < 0):
+                raise ValueError("存在无法识别的计费方式或金额")
+        if tier.get("long_duration") and "min_seconds" not in tier["long_duration"]:
+            raise ValueError("长时长报价缺少起始秒数")
+
+
+def remarks(row):
+    """Keep public descriptions and usage notes. Pricing and metrics belong on the model page."""
+    parts = []
+    for text in [row.get("description"), *(row.get("notes") or [])]:
+        if not isinstance(text, str) or not text.strip():
+            continue
+        text = re.sub(r"（(?:各档)?单价见\s*resolutions）|(?:各档)?单价见\s*resolutions", "", text)
+        text = re.sub(r"[^，。；]*?(?:[¥￥$]\s*\d|\d+(?:\.\d+)?\s*元(?:/|每)|成功率\s*[:：]?\s*\d)[^，。；]*", "", text)
+        text = re.sub(r"[，、：；]\s*(?=[，。；]|$)", "", text).strip(" ，、；：")
+        if text.strip("。") and text not in parts:
+            parts.append(text)
+    return " ".join(parts) or "—"
 
 
 def menu(rows):
     if not rows:
-        return "当前没有符合条件的视频模型。"
-    lines = ["| 模型 | 完整模型 ID | 24 小时成功率 | 计费方式 | 分辨率与价格（人民币） |",
-             "|---|---|---:|---|---|"]
+        return "当前没有符合条件的视频模型。\n\n" + MODEL_PAGE
+    lines = ["| 模型名称 | 模型 ID | 备注 |", "|---|---|---|"]
     for row in rows:
-        name = cell(row.get("display_name") or row.get("brand") or row["model_name"])
-        rate = row.get("success_rate")
-        success = f"{rate}%" if type(rate) in (int, float) and 0 <= rate <= 100 else "—"
-        try:
-            unit, prices = price_columns(row)
-            fields(row)
-        except (ValueError, TypeError, KeyError, AttributeError):
-            unit, prices = "—", "报价或参数文档不完整，暂停提交"
-        lines.append(f"| {name} | {cell(row['model_name'])} | {success} | {unit} | {prices} |")
-    return "\n".join(lines)
-
-
-def details(row):
-    fields(row)
-    lines = [menu([row]), ""]
-    for text in [row.get("description"), *(row.get("notes") or [])]:
-        if text:
-            lines.append("> " + cell(text))
-    lines.extend(["", "| 参数 | 要求 | 类型 | 文档默认值 | 取值与约束 | 说明 |", "|---|---|---|---|---|---|"])
-    for group, label in (("required", "必填"), ("optional", "可选")):
-        for field in row["docs"][group]:
-            rules = {k: field[k] for k in ("values", "min", "max", "step", "constraints") if k in field}
-            usage = "禁用" if field.get("constraints", {}).get("max_items") == 0 else label
-            parts = [field["name"], usage, field["type"], field.get("default"), rules or None, field.get("description")]
-            lines.append("| " + " | ".join(map(cell, parts)) + " |")
-    if row.get("capabilities"):
-        lines.extend(["", "生成规格", "", cell(row["capabilities"])])
-    return "\n".join(lines)
+        name = row.get("display_name") or row["model_name"]
+        values = (name, row["model_name"], remarks(row))
+        lines.append("| " + " | ".join(map(cell, values)) + " |")
+    return "\n".join(lines) + "\n\n" + MODEL_PAGE
 
 
 def validate_media(value, name, rules):
@@ -278,7 +257,7 @@ def validate_choices(row, params, counts=None):
     if not isinstance(params, dict):
         raise ValueError("参数必须为一个 JSON 对象")
     schema = fields(row)
-    price_columns(row)
+    validate_prices(row)
     body = {"model": row["model_name"], **params}
     if body["model"] != row["model_name"]:
         raise ValueError("参数中的 model 与所选完整模型 ID 不一致")
