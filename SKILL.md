@@ -1,16 +1,16 @@
 ---
 name: aimaxhug-generation
-version: 1.3.2
-display_name: aimaxhug AI 媒体工具
-display_name_en: aimaxhug AI Media Toolkit
-description_zh: 使用项目内的 Python CLI，通过 Aimaxhug API 生成和编辑图片、查询实时视频模型与价格、生成视频与音频、克隆声音、上传文件、将 HTML 转为图片，并进行百度联网搜索、短视频链接解析及抖音/小红书数据查询。
-description_en: Use the Python CLI in this project with the Aimaxhug API to generate and edit images, list live video models and pricing, generate video and audio, clone voices, upload files, convert HTML to images, search the web with Baidu, parse short-video links, and query Douyin and Xiaohongshu data.
 description: 使用项目内的 Python CLI，通过 Aimaxhug API 生成和编辑图片、查询实时视频模型与价格、生成视频与音频、克隆声音、上传文件、将 HTML 转为图片，并进行百度联网搜索、短视频链接解析及抖音/小红书数据查询。
-homepage: https://api.aimaxhug.cloud
-author:
-  name: aimaxhug
 license: Apache-2.0
 metadata:
+  version: 1.3.3
+  display_name: aimaxhug AI 媒体工具
+  display_name_en: aimaxhug AI Media Toolkit
+  description_zh: 使用项目内的 Python CLI，通过 Aimaxhug API 生成和编辑图片、查询实时视频模型与价格、生成视频与音频、克隆声音、上传文件、将 HTML 转为图片，并进行百度联网搜索、短视频链接解析及抖音/小红书数据查询。
+  description_en: Use the Python CLI in this project with the Aimaxhug API to generate and edit images, list live video models and pricing, generate video and audio, clone voices, upload files, convert HTML to images, search the web with Baidu, parse short-video links, and query Douyin and Xiaohongshu data.
+  homepage: https://api.aimaxhug.cloud
+  author:
+    name: aimaxhug
   tags: ai, image, text2image, image2image, image-edit, upload, video, text2video, video-models, image2video, minimax, gemini, v2v, audio, text2speech, tts, search, web-search, baidu, social-media, douyin, xiaohongshu, xhs, aimaxhug
   requires:
     bins: [python3]
@@ -44,7 +44,7 @@ metadata:
 
 用户只问价格或当前模型成功率时，直接提供[查看各模型的实时价格和成功率](https://docs.aimaxhug.cloud/#video-models)链接。查询模型列表、推荐选型、预检和提交时，通过视频脚本读取[当前目录](https://apis.aimaxhug.cloud/v1/video-models)。普通对话、补充创意、解释已有设置及查询进度无需先拉目录。选型或预检已经返回完整模型文档时，直接使用，避免重复查询。目录暂时不可用时不要凭旧清单新建任务，已有任务继续查询原 ID。
 
-提交遇到 HTTP 400 或同一操作连续报错时，再查目录诊断。只有明确拒绝且没有任务 ID 的 400 才允许按[参数纠正流程](references/ai_video.md#提交返回-400)修正一次。已受理的任务不重复创建。
+**用户授权生成一条视频，只能创建一个付费任务。** 预检后保存 `request_id`，用 `--no-wait` 提交一次，随后只运行 `status`。没有任务 ID 时用 `status --request-id` 找回。输出为空、旧进程报错、工具超时或响应中断，都禁止换命令、改提示词或切换模型补发。只有创建明确被拒绝且没有任务 ID 的 HTTP 400 才允许按[参数纠正流程](references/ai_video.md#提交返回-400)修正一次，沿用原请求号。
 
 ## 适用范围与工具选择
 
@@ -229,8 +229,9 @@ python scripts/ai_image.py run --model gemini-3.1-flash-image-preview --prompt "
 1. **先了解需求。** 如果用户只说想生视频，先问想拍什么、做多长、有什么参考素材，提示可以按预算、成功率、近期耗时或平台推荐帮选。已说清就直接用已有信息。用户查模型时按接口原顺序展示列表，有具体要求时展示匹配的推荐表。所有视频列表、单个模型和替代建议只保留 **模型名称、模型 ID、备注** 三列。表格下方附一次[查看各模型的实时价格和成功率](https://docs.aimaxhug.cloud/#video-models)。价格、成功率、耗时和推荐标记仅用于内部选型，不追加到列表或备注中。
 2. **按需求推荐。** 使用 `python scripts/ai_video.py recommend`，详见[推荐选型](references/ai_video.md#推荐选型)。优先满足用户指定品牌、时长、画幅、清晰度、素材及预算。指定品牌并授权代选时默认在品牌内选符合全部条件且本次预计总价最低的模型。明确要求成功率、速度或推荐优先时按相应指标选择。指定完整 ID 必须精确匹配，若下架或不支持目标规格，仅说明冲突和推荐替代模型，等用户选择，绝不自行换模型或降低规格。
 3. 将所选行的完整 JSON 交给 AI 核对，逐项阅读 `description`、`notes`、`capabilities` 及参数说明中的条件、互斥和素材限制。请求体仅取该行 `docs.required` 和 `docs.optional` 声明的原字段、原类型。只填必要参数和已选设置。价格表和备注不能增加字段。用 `run --dry-run --json` 预检，对照 `model_doc` 与 `request_preview`。仅浏览、询价或预检不提交。
-4. **提交与纠错。** 用户明确要求生成且条件齐备时，使用同一组参数和预检的 `--review-id` 运行 `scripts/ai_video.py run` 一次。选型、询价、修改参数和预检本身不构成生成授权。首次提交明确返回 400 且无任务 ID 时检查刷新后的文档，可在用户原意和预算内纠正后再提交一次。若仍返回 400，告知原因并询问是否更换模型，不再尝试。拿到任务 ID 后立即报告，按原接口持续查询。交付成品链接及实际返回的扣费金额。
+4. **提交一次，随后只查。** 用户明确要求生成且条件齐备时，将预检的 `request_id` 与本次授权关联。使用相同参数和 `--review-id` 调用一次 `scripts/ai_video.py run --no-wait`，拿到任务 ID 后立即报告，用 `status --task-id` 查询。生成进度不明确时严格按[查询与交付](references/ai_video.md#查询与交付)处理。选型、询价、修改参数、预检、催进度都不授权新建任务。
 5. **区分最终失败和网络错误。** 收到任务最终失败时立即停止轮询，报告原模型、任务 ID、失败原因并询问用户是否重新提交。没有用户新的明确授权绝不重新创建、自动换模型重试或重发原请求。网络异常、限流、等待超时只查原任务。创建请求中断且无 ID 时说明结果未知，核对任务记录，绝不补发。
+6. **明确要求再生成一条。** 只有用户再次明确授权相同参数的新付费任务，才在预检和提交时使用 `--new-after` 并传入上一次的请求号。不得自行构造编号、删除防重记录或绕过脚本直接 POST。给用户交付成品链接及接口实际返回的扣款金额。
 
 ### 内部图片模型匹配指南（不作为用户菜单）
 

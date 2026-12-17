@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import re
+import sqlite3
 import sys
 import time
 from decimal import InvalidOperation
@@ -15,9 +16,11 @@ from shared_client import AimaxhugClient, AimaxhugError
 from shared_markers import mark_url
 from video_catalog import INVALID_ROW, build_body, corrected_body, fetch_models, matching_models, menu, select_model
 from video_recommend import PREFERENCES, recommend, recommendation_table
+from video_submissions import Submission, REQUEST_ID, request_id_for
 
 
 VIDEO_ENDPOINT = "https://apis.aimaxhug.cloud/v1/videos"
+REQUEST_ENDPOINT = "https://apis.aimaxhug.cloud/v1/video-requests"
 POLL_INTERVAL = 10
 DEFAULT_POLL_TIMEOUT = 1800
 DONE = {"completed", "complete", "succeeded", "success", "done", "finished"}
@@ -31,6 +34,8 @@ def log(message):
 def read_params(text):
     if text == "-":
         text = sys.stdin.buffer.read().decode("utf-8-sig")
+        if not text.strip():
+            raise ValueError("未收到标准输入中的参数 JSON。请用环境变量提供密钥，标准输入只传参数。")
 
     def unique(pairs):
         result = {}
@@ -47,10 +52,10 @@ def read_params(text):
     return params
 
 
-def review_id(row, body):
+def review_id(row, body, new_after=None, correction=None):
     """Identify the exact request and its contract, excluding volatile performance data."""
     contract = {key: row.get(key) for key in ("docs", "capabilities", "description", "notes", "resolutions")}
-    data = json.dumps([contract, body], sort_keys=True, ensure_ascii=False, allow_nan=False)
+    data = json.dumps([contract, body, new_after, correction], sort_keys=True, ensure_ascii=False, allow_nan=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()[:20]
 
 
@@ -258,12 +263,56 @@ def diagnose_400(row, body, reason, already_corrected):
     return fresh, corrected
 
 
-def generate(client, body, timeout, no_wait=False, row=None, after_400=False):
-    # At most one different, revalidated request after an explicit 400 without a task.
-    model = body["model"]
-    path_part(model)
+def recover_task(client, model, submission):
+    """Only GET is allowed if another process already claimed this request."""
+    task_id = submission.task()
+    if task_id:
+        return task_id
     try:
-        code, response = client.post_with_status(VIDEO_ENDPOINT, json=body, timeout=120, allow_redirects=False)
+        code, response = client.get_with_status(
+            f"{REQUEST_ENDPOINT}/{submission.request_id}", timeout=30, allow_redirects=False)
+        if code == 200 and isinstance(response, dict) and response.get("model") == model:
+            task_id = task_id_of(response)
+            if task_id:
+                submission.remember(task_id)
+                return task_id
+    except (AimaxhugError, OSError, ValueError):
+        pass
+    raise TaskStopped("submission_unknown", model, None,
+                      "原请求尚未确认，请用 status --request-id 继续查询，禁止补发。")
+
+
+def generate(client, body, timeout, no_wait=False, row=None, correction=None, new_after=None):
+    request_id = correction.split(".", 1)[0] if correction else request_id_for(body, new_after)
+    submission = Submission(client, request_id)
+    log(f"REQUEST_ID: {request_id}")
+    try:
+        path_part(body["model"])
+        if submission.claim(body, new_after, correction):
+            result = _submit(client, submission, body, timeout, no_wait, row, bool(correction))
+        else:
+            task_id = recover_task(client, body["model"], submission)
+            log(f"已拦截重复提交，沿用原 TASK_ID: {task_id}")
+            result = _follow(client, body, task_id, timeout, no_wait)
+            result["replayed"] = True
+        result["request_id"] = submission.request_id
+        return result
+    except TaskStopped as exc:
+        exc.result["request_id"] = submission.request_id
+        raise
+    except (OSError, sqlite3.Error, ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:
+        stop = TaskStopped("submission_unknown", body["model"], None,
+                           f"无法确认本次提交，请按原请求号核对，禁止补发。{exc}")
+        stop.result["request_id"] = request_id
+        raise stop from exc
+
+
+def _submit(client, submission, body, timeout, no_wait, row, after_400):
+    model = body["model"]
+    headers = {"X-Request-ID": submission.request_id, "Idempotency-Key": submission.request_id}
+    try:
+        code, response = client.post_with_status(VIDEO_ENDPOINT, json=body, headers=headers,
+                                                 timeout=120, allow_redirects=False)
     except (AimaxhugError, OSError) as exc:
         if getattr(exc, "status_code", None) == 400:
             check_listing(model)
@@ -277,24 +326,44 @@ def generate(client, body, timeout, no_wait=False, row=None, after_400=False):
             if (status_of(response) in DONE or status_of(response) in {"queued", "processing", "in_progress"}
                     or re.search(r"\btask_?id\s*[:=：]|任务已创建|已提交任务|视频已提交", reason, re.I)):
                 raise TaskStopped("submission_unknown", model, None, f"可能已受理，请核对任务记录，勿重发。{reason}")
-            fresh, corrected = diagnose_400(row, body, reason, after_400)
+            try:
+                fresh, corrected = diagnose_400(row, body, reason, after_400)
+            except TaskStopped as stop:
+                if "correction_id" in stop.result:
+                    proof = submission.request_id + "." + stop.result["correction_id"]
+                    submission.allow_correction(proof)
+                    stop.result["correction_id"] = proof
+                raise
             changed = [key for key in body if body[key] != corrected[key]]
             log("HTTP 400，已按最新文档纠正参数格式，仅重试一次。" + "、".join(changed))
-            result = generate(client, corrected, timeout, no_wait, row=fresh, after_400=True)
+            proof = submission.request_id + "." + correction_id(fresh, body)
+            submission.allow_correction(proof)
+            if not submission.claim(corrected, correction=proof):
+                return _follow(client, corrected, recover_task(client, model, submission), timeout, no_wait)
+            result = _submit(client, submission, corrected, timeout, no_wait, fresh, True)
             result["corrected_fields"] = changed
             return result
         state = "not_submitted" if 400 <= code < 500 else "submission_unknown"
         raise TaskStopped(state, model, None, f"未获得任务 ID，请核对任务记录，勿重发。{message_of(response)}")
     log(f"TASK_ID: {task_id}")
+    try:
+        submission.remember(task_id)
+    except (OSError, sqlite3.Error):
+        log("任务已提交，本地保存失败，请保留任务 ID，仅查询原任务。")
     if status_of(response) in FAILED:
         raise TaskStopped("failed", model, task_id, f"任务最终失败，{message_of(response)}。未重新提交。")
     if not 200 <= code < 300:
         log(f"HTTP {code} 响应含任务 ID，保留原任务。")
+    return _follow(client, body, task_id, timeout, no_wait, response.get("retry_after"))
+
+
+def _follow(client, body, task_id, timeout, no_wait, retry_after=None):
+    model = body["model"]
     if no_wait:
         return {"state": "submitted", "model": model, "task_id": task_id}
     inputs = {item for value in body.values() for item in (value if isinstance(value, list) else [value])
               if isinstance(item, str)}
-    return track(client, model, task_id, timeout, inputs, retry_delay(response.get("retry_after")))
+    return track(client, model, task_id, timeout, inputs, retry_delay(retry_after))
 
 
 def emit(result, as_json):
@@ -328,10 +397,14 @@ def main(argv=None):
     run.add_argument("--params", required=True, help="文档声明的 JSON 对象，- 表示从标准输入读取 UTF-8 JSON")
     run.add_argument("--dry-run", action="store_true", help="只查目录与校验，不上传、不创建任务")
     run.add_argument("--review-id", help="使用预检返回的 review_id 核对参数、文档与报价是否变化")
-    run.add_argument("--after-400", help="按文档纠正被拒绝的请求时传入 correction_id，禁止继续重试")
+    repeat = run.add_mutually_exclusive_group()
+    repeat.add_argument("--after-400", help="按文档纠正被拒绝的请求时传入 correction_id，禁止继续重试")
+    repeat.add_argument("--new-after", help="仅限用户明确授权再生成一条，传入上一次的 request_id 并重新预检")
     run.add_argument("--no-wait", action="store_true", help="提交后立即返回任务 ID")
     status = sub.add_parser("status", help="用原始模型 ID 与任务 ID 查询，模型下架后也可尝试")
-    status.add_argument("--task-id", required=True)
+    lookup = status.add_mutually_exclusive_group(required=True)
+    lookup.add_argument("--task-id")
+    lookup.add_argument("--request-id", help="创建响应丢失时只读找回原任务")
     status.add_argument("--wait", action="store_true", help="持续轮询直至终态或超时")
     for command in (run, status):
         command.add_argument("--model", required=True, help="目录返回的完整 model_name")
@@ -363,37 +436,58 @@ def main(argv=None):
             row = select_model(fetch_models(), args.model)
             params = read_params(args.params)
             body = build_body(row, params)
-            reviewed = review_id(row, body)
+            reviewed = review_id(row, body, args.new_after, args.after_400)
+            request_id = request_id_for(body, args.new_after)
+            if not args.dry_run and not args.review_id:
+                raise ValueError("请先 --dry-run 预检，获得用户授权后携带 --review-id 提交一次。")
             if args.review_id is not None and args.review_id != reviewed:
                 raise ValueError("模型文档、报价或请求参数已变化，请重新核对并预检。未提交。")
             if args.after_400 is not None:
-                original, sep, rejected = args.after_400.partition(".")
+                request_id, _, proof = args.after_400.partition(".")
+                original, sep, rejected = proof.partition(".")
                 current, updated = correction_id(row, body).split(".")
-                if not sep or current != original or len(rejected) != 20 or rejected == updated:
+                if (not REQUEST_ID.fullmatch(request_id) or not sep or current != original
+                        or len(rejected) != 20 or rejected == updated):
                     raise ValueError("纠正请求必须保持模型和报价一致，并修正原参数，不能原样重发。")
-                if not args.dry_run and not args.review_id:
-                    raise ValueError("请对纠正后的参数预检，再带上新的 --review-id。")
             if args.dry_run:
                 emit({"state": "validated", "submitted": False, "request_preview": body,
-                      "review_id": reviewed, "model_doc": row}, args.json)
+                      "request_id": request_id, "review_id": reviewed, "model_doc": row}, args.json)
                 return 0
             result = generate(AimaxhugClient(), body, args.poll_timeout, args.no_wait,
-                              row=row, after_400=args.after_400 is not None)
+                              row=row, correction=args.after_400, new_after=args.new_after)
         else:
             client = AimaxhugClient()
-            result = track(client, args.model, args.task_id, args.poll_timeout if args.wait else None)
+            task_id = args.task_id
+            if args.request_id:
+                task_id = recover_task(client, args.model, Submission(client, args.request_id))
+            result = track(client, args.model, task_id, args.poll_timeout if args.wait else None)
+            if args.request_id:
+                result["request_id"] = args.request_id
         if result["state"] == "completed":
             from shared_download import download_to_local, env_save_dir
-            save_dir = env_save_dir()
-            if save_dir:
-                result["local_path"] = download_to_local(result["video_url"], save_dir, 1, default_ext=".mp4", timeout=300) or ""
+            try:
+                save_dir = env_save_dir()
+                if save_dir:
+                    result["local_path"] = download_to_local(
+                        result["video_url"], save_dir, 1, default_ext=".mp4", timeout=300) or ""
+            except (OSError, ValueError, AimaxhugError):
+                result["message"] = "视频已完成，本地下载失败，请使用原链接，勿重新生成。"
         emit(result, args.json)
         return 0
     except TaskStopped as exc:
+        if args.command == "status" and args.request_id:
+            exc.result["request_id"] = args.request_id
         emit(exc.result, args.json)
         return 1
+    except sqlite3.Error:
+        emit({"state": "query_pending", "message": "本地记录暂不可用，请核对原任务，禁止重发。"}, args.json)
+        return 1
     except (ValueError, AimaxhugError, OSError, KeyError, TypeError, AttributeError, InvalidOperation, OverflowError) as exc:
-        emit({"state": "not_submitted", "message": str(exc)}, args.json)
+        if args.command == "status":
+            emit({"state": "query_pending", "task_id": args.task_id, "request_id": args.request_id,
+                  "resubmit": False, "message": f"请仅核对原任务，查询异常。{exc}"}, args.json)
+        else:
+            emit({"state": "not_submitted", "resubmit": False, "message": str(exc)}, args.json)
         return 1
     except KeyboardInterrupt:
         log("已中断本地操作，服务端任务不会取消。若已提交，请查询原任务。")

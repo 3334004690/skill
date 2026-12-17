@@ -67,12 +67,16 @@ python scripts/upload.py run "<本地素材路径>" --json
 
 ```bash
 python scripts/ai_video.py run --model "<完整ID>" --params '<参数 JSON>' --dry-run --json
-python scripts/ai_video.py run --model "<完整ID>" --params '<相同参数 JSON>' --review-id "<预检返回的 review_id>" --json
+python scripts/ai_video.py run --model "<完整ID>" --params '<相同参数 JSON>' --review-id "<预检返回的 review_id>" --no-wait --json
 ```
 
-1. 预检仅查询公开目录。比对 `request_preview` 和完整的 `model_doc`，核对本次意图、限制及预算。该结果尚未提交。
-2. 已获生成授权后才执行第二条。脚本再次取实时目录并校验，`review_id` 只在本地对照，参数、文档或报价有变化时停止提交并重新核对。成功率和耗时波动不影响预检结果。若原选择不可用，展示当前兼容方案。
-3. 生成仅调用 `POST https://apis.aimaxhug.cloud/v1/videos`，仅发送校验后的请求体。鉴权使用已配置的 `AIMAXHUG_API_KEY`。日志会立即输出 `TASK_ID`，告知用户，默认每 10 秒查询一次，限流时遵守更长的等待时间，默认最多等待 1800 秒。加 `--no-wait` 可先返回 ID，随后用下方命令继续等待。
+1. 预检仅查询公开目录。比对 `request_preview` 和完整的 `model_doc`，核对本次意图、限制及预算。保留返回的 `request_id`，即使提交响应丢失也能查原请求。
+2. 仅在用户授权生成后执行第二条一次。必须传 `--review-id` 复核参数、文档和报价。通过环境变量提供密钥，标准输入只用于参数 JSON。直接使用脚本输出，避免读取旧进程状态。工具输出异常时禁止更换调用方式再次提交。
+3. 脚本先在用户目录 `~/.aimaxhug/video-requests.sqlite3` 原子登记，再调用 `POST https://apis.aimaxhug.cloud/v1/videos`。请求号通过 `Idempotency-Key` 和 `X-Request-ID` 传递，模型参数不变。记录只保存摘要、请求号、任务号及纠正凭据。重复执行只找回已有任务，`replayed=true` 表示复用原任务。拿到任务 ID 后告知用户，随后用 `status` 查进度。默认每 10 秒查询，遵守更长的限流等待时间，最多等待 1800 秒。
+
+### 用户明确要求按相同参数再生成
+
+先说明会再产生一次费用。只有用户明确要求另做一条时，才在上面两条命令中都加入 `--new-after "<上一次的 request_id>"`。使用这次新预检返回的 `review_id` 和 `request_id`。重复执行相同的 `--new-after` 仍只对应一条新任务。不得通过变更素材地址、改写提示词、清理本地记录或自行调用创建接口来跳过保护。
 
 ## 提交返回 400
 
@@ -88,7 +92,7 @@ python scripts/ai_video.py run --model "<完整ID>" --params '<相同参数 JSON
 
 ```bash
 python scripts/ai_video.py run --model "<原模型ID>" --params '<纠正后的 JSON>' --after-400 "<correction_id>" --dry-run --json
-python scripts/ai_video.py run --model "<原模型ID>" --params '<纠正后的 JSON>' --after-400 "<correction_id>" --review-id "<新预检返回的 review_id>" --json
+python scripts/ai_video.py run --model "<原模型ID>" --params '<纠正后的 JSON>' --after-400 "<correction_id>" --review-id "<新预检返回的 review_id>" --no-wait --json
 ```
 
 同一操作连续报错两次时，复查一次目录和相关文档。若结果已含 `model_doc` 则直接核对。轮询遇到连续网络错误时脚本只复查一次目录，并继续 GET 原任务。没有目录变化也不要循环刷新。非 400 错误不触发纠正提交。
@@ -100,6 +104,12 @@ python scripts/ai_video.py status --model "<创建时的完整ID>" --task-id "<�
 ```
 
 普通 `status` 不查目录，直接按原模型和原任务 ID 请求 `GET /v1/videos/{model}/{task_id}`。即使模型下架或目录临时异常也要保留原路由。连续报错时复查目录仅用于诊断。去掉 `--wait` 只查一次。
+
+如果没有任务 ID，使用预检时留存的请求号。脚本先查本机记录，必要时调用 `GET /v1/video-requests/{request_id}` 找回任务号。返回 202、404、超时或没有结果时仍然只允许查询和人工核对，不能推断创建失败。
+
+```bash
+python scripts/ai_video.py status --model "<原模型ID>" --request-id "<原请求号>" --wait --json
+```
 
 | 返回状态 | AI 应采取的动作 |
 |---|---|

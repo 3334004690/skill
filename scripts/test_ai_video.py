@@ -8,6 +8,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -17,6 +18,7 @@ import requests
 import ai_video as video
 import video_catalog as catalog
 import video_duration as duration
+import video_submissions as submissions
 from shared_client import AimaxhugClient, AimaxhugError
 
 
@@ -51,13 +53,24 @@ def fixture(name="test-public-a"):
     }
 
 
-class CatalogTests(unittest.TestCase):
+class IsolatedSubmissions(unittest.TestCase):
     def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        directory = patch.object(submissions, "DIRECTORY", Path(temp.name))
+        directory.start()
+        self.addCleanup(directory.stop)
+
+
+class CatalogTests(IsolatedSubmissions):
+    def setUp(self):
+        super().setUp()
         self.row = fixture()
         self.model = self.row["model_name"]
         self.rows = [self.row, dict(fixture("test-public-b"), success_rate=99)]
         self.params = {"prompt": "晨雾", "custom_effect": False}
         self.args = ["run", "--model", self.model, "--params", json.dumps(self.params), "--json"]
+        self.review = video.review_id(self.row, dict(self.params, model=self.model))
 
     def cli(self, *args):
         output = io.StringIO()
@@ -143,12 +156,15 @@ class CatalogTests(unittest.TestCase):
             paid.assert_not_called()
             self.row["success_rate"] = 81
             self.row["recent_avg_latency_ms"] = 2590
+            paid.return_value._api_key = "mock-token"
             paid.return_value.post_with_status.return_value = (200, {"id": "task-1"})
             code, result = self.cli(*self.args, "--review-id", preview["review_id"], "--no-wait")
             self.assertEqual((code, result["task_id"]), (0, "task-1"))
             self.assertEqual(fetch.call_count, 2)
             paid.return_value.post_with_status.assert_called_once_with(
-                "https://apis.aimaxhug.cloud/v1/videos", json=preview["request_preview"], timeout=120, allow_redirects=False)
+                "https://apis.aimaxhug.cloud/v1/videos", json=preview["request_preview"], timeout=120,
+                headers={"X-Request-ID": preview["request_id"], "Idempotency-Key": preview["request_id"]},
+                allow_redirects=False)
             paid.return_value.get_with_status.assert_not_called()
 
     def test_contract_price_and_payload_changes_require_new_review(self):
@@ -249,10 +265,12 @@ class CatalogTests(unittest.TestCase):
         params = {"prompt": "晨雾", "custom_effect": "false"}
         with patch.object(video, "fetch_models", side_effect=[[previous], self.rows]) as fetch, \
                 patch.object(video, "AimaxhugClient") as paid:
+            paid.return_value._api_key = "mock-token"
             post = paid.return_value.post_with_status
             post.side_effect = [(400, {"error": {"type": "invalid_request", "message": "参数有误"}}),
                                 (200, {"task_id": "new-task"})]
             code, response = self.cli("run", "--model", self.model, "--params", json.dumps(params),
+                                      "--review-id", video.review_id(previous, dict(params, model=self.model)),
                                       "--no-wait", "--json")
             self.assertEqual(code, 0)
             self.assertEqual(response["task_id"], "new-task")
@@ -260,6 +278,29 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual([call.kwargs["json"] for call in post.call_args_list],
                              [dict(params, model=self.model), dict(self.params, model=self.model)])
             self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(post.call_args_list[0].kwargs["headers"], post.call_args_list[1].kwargs["headers"])
+            fetch.side_effect = None
+            fetch.return_value = self.rows
+            code, replay = self.cli(*self.args, "--review-id", self.review, "--no-wait")
+            self.assertEqual((code, replay["task_id"], replay["request_id"]), (0, "new-task", response["request_id"]))
+            self.assertEqual(post.call_count, 2)
+
+    def test_corrected_request_cannot_be_reissued_without_proof(self):
+        client = Mock(_api_key="mock")
+        client.post_with_status.side_effect = [(400, {"message": "invalid"}), (200, {"id": "fixed"})]
+        with patch.object(video, "fetch_models", return_value=self.rows), \
+                patch.object(video, "AimaxhugClient", return_value=client):
+            original = self.cli(*self.args, "--review-id", self.review)[1]
+            args = ["run", "--model", self.model, "--params", '{"prompt":"晨雾"}', "--json", "--no-wait"]
+            proof = ["--after-400", original["correction_id"]]
+            review = self.cli(*args, *proof, "--dry-run")[1]["review_id"]
+            self.assertEqual(self.cli(*args, *proof, "--review-id", review)[1]["task_id"], "fixed")
+            self.assertEqual(self.cli(*args, "--review-id", review)[0], 1)
+            regular = self.cli(*args, "--dry-run")[1]
+            replay = self.cli(*args, "--review-id", regular["review_id"])[1]
+            self.assertEqual(replay["task_id"], "fixed")
+            self.assertEqual(replay["request_id"], original["request_id"])
+            self.assertEqual(client.post_with_status.call_count, 2)
 
     def test_400_twice_stops_and_suggests_other_models(self):
         original = copy.deepcopy(self.row)
@@ -268,9 +309,11 @@ class CatalogTests(unittest.TestCase):
         args = ["run", "--model", self.model, "--params", '{"prompt":"x","style":"LOW"}', "--json"]
         with patch.object(video, "fetch_models", side_effect=[[original], self.rows, self.rows]), \
                 patch.object(video, "AimaxhugClient") as paid:
+            paid.return_value._api_key = "mock-token"
             post = paid.return_value.post_with_status
             post.return_value = (400, {"error": {"message": "bad input"}})
-            code, response = self.cli(*args)
+            review = video.review_id(original, {"model": self.model, "prompt": "x", "style": "LOW"})
+            code, response = self.cli(*args, "--review-id", review)
             self.assertEqual(code, 1)
             self.assertEqual(response["state"], "suggest_switch")
             self.assertIn("更换模型", response["diagnosis"])
@@ -281,17 +324,18 @@ class CatalogTests(unittest.TestCase):
     def test_ai_review_400_uses_new_doc_and_prohibits_blind_retry(self):
         fresh = copy.deepcopy(self.row)
         fresh["notes"] = ["此场景省略效果参数"]
-        with patch.object(video, "fetch_models", side_effect=[[self.row]] + [[fresh]]*5), \
+        with patch.object(video, "fetch_models", side_effect=[[self.row]] + [[fresh]]*6), \
                 patch.object(video, "AimaxhugClient") as paid:
+            paid.return_value._api_key = "mock-token"
             post = paid.return_value.post_with_status
             post.return_value = (400, {"message": "invalid request"})
-            code, response = self.cli(*self.args)
+            code, response = self.cli(*self.args, "--review-id", self.review)
             self.assertEqual(code, 1)
             self.assertEqual(response["state"], "parameter_review")
             self.assertEqual(response["model_doc"], fresh)
             self.assertEqual(response["request_preview"], dict(self.params, model=self.model))
             token = response["correction_id"]
-            self.assertEqual(self.cli(*self.args, "--after-400", token)[0], 1)
+            self.assertEqual(self.cli(*self.args, "--after-400", token, "--dry-run")[0], 1)
             post.assert_called_once()
             fixed = ["run", "--model", self.model, "--params", '{"prompt":"晨雾"}', "--after-400", token, "--json"]
             _, preview = self.cli(*fixed, "--dry-run")
@@ -299,17 +343,20 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertEqual(response["state"], "suggest_switch")
             self.assertNotIn("correction_id", response)
+            paid.return_value.get_with_status.return_value = (404, {})
+            self.assertEqual(self.cli(*fixed, "--review-id", preview["review_id"])[0], 1)
             self.assertEqual(post.call_count, 2)
 
     def test_no_replay_when_price_changes_or_catalog_disappears(self):
         changed = copy.deepcopy(self.row)
         changed["resolutions"][0]["price_cny"] = 7
-        for data in ([changed], [], ValueError("catalog unavailable")):
+        for i, data in enumerate(([changed], [], ValueError("catalog unavailable"))):
             with self.subTest(data=type(data)), patch.object(video, "fetch_models", side_effect=[self.rows, data]), \
                     patch.object(video, "AimaxhugClient") as paid:
+                paid.return_value._api_key = f"mock-token-{i}"
                 post = paid.return_value.post_with_status
                 post.return_value = (400, {"error": "bad input"})
-                code, result = self.cli(*self.args)
+                code, result = self.cli(*self.args, "--review-id", self.review)
                 self.assertEqual(code, 1)
                 self.assertIn(result["state"], ("review_required", "review_unavailable"))
                 self.assertNotIn("correction_id", result)
@@ -318,12 +365,67 @@ class CatalogTests(unittest.TestCase):
     def test_400_with_existing_id_skips_correction(self):
         with patch.object(video, "fetch_models", return_value=self.rows) as fetch, \
                 patch.object(video, "AimaxhugClient") as paid:
+            paid.return_value._api_key = "mock-token"
             post = paid.return_value.post_with_status
             post.return_value = (400, {"error": {"task_id": "exists"}})
-            code, response = self.cli(*self.args, "--no-wait")
+            code, response = self.cli(*self.args, "--review-id", self.review, "--no-wait")
             self.assertEqual((code, response["task_id"]), (0, "exists"))
             fetch.assert_called_once()
             post.assert_called_once()
+
+
+    def test_repeated_cli_requires_review_and_only_explicit_next_generation_creates_again(self):
+        client = Mock(_api_key="offline-key")
+        client.post_with_status.side_effect = [(200, {"id": "original"}), (200, {"id": "second"})]
+        with patch.object(video, "fetch_models", return_value=self.rows), \
+                patch.object(video, "AimaxhugClient", return_value=client):
+            self.assertEqual(self.cli(*self.args)[0], 1)
+            client.post_with_status.assert_not_called()
+            args = [*self.args, "--no-wait"]
+            for attempt in range(3):
+                preview = self.cli(*args, "--dry-run")[1]
+                code, result = self.cli(*args, "--review-id", preview["review_id"])
+                self.assertEqual((code, result["task_id"]), (0, "original"))
+                self.assertEqual(result["request_id"], preview["request_id"])
+                self.assertEqual(bool(result.get("replayed")), attempt != 0)
+                self.row["notes"].append("updated note")
+            client.post_with_status.assert_called_once()
+            repeat = [*args, "--new-after", result["request_id"]]
+            self.assertEqual(self.cli(*repeat, "--review-id", preview["review_id"])[0], 1)
+            next_preview = self.cli(*repeat, "--dry-run")[1]
+            self.assertNotEqual(next_preview["request_id"], result["request_id"])
+            for _ in range(2):
+                code, result = self.cli(*repeat, "--review-id", next_preview["review_id"])
+                self.assertEqual((code, result["task_id"]), (0, "second"))
+            self.assertEqual(client.post_with_status.call_count, 2)
+            self.assertNotEqual(*[call.kwargs["headers"] for call in client.post_with_status.call_args_list])
+            unknown = [*args, "--new-after", "vid_" + "0"*48]
+            review = self.cli(*unknown, "--dry-run")[1]["review_id"]
+            self.assertEqual(self.cli(*unknown, "--review-id", review)[0], 1)
+            self.assertEqual(client.post_with_status.call_count, 2)
+
+    def test_lost_post_is_recovered_by_request_number_only(self):
+        client = Mock(_api_key="offline-key")
+        client.post_with_status.side_effect = AimaxhugError("lost response", 0)
+        client.get_with_status.side_effect = [
+            (404, {}), (202, {"status": "submitting"}),
+            (200, {"task_id": "found", "model": self.model}), (200, {"status": "in_progress"}),
+        ]
+        with patch.object(video, "fetch_models", return_value=self.rows), \
+                patch.object(video, "AimaxhugClient", return_value=client):
+            args = [*self.args, "--review-id", self.review, "--no-wait"]
+            for _ in range(3):
+                code, result = self.cli(*args)
+                self.assertEqual((code, result["state"]), (1, "submission_unknown"))
+            request_id = result["request_id"]
+            with patch.object(video, "fetch_models", side_effect=AssertionError):
+                code, result = self.cli("status", "--model", self.model, "--request-id", request_id, "--json")
+            self.assertEqual((code, result["task_id"]), (0, "found"))
+            self.assertEqual(self.cli(*args)[1]["task_id"], "found")
+            self.assertEqual(client.get_with_status.call_count, 4)
+            for call in client.get_with_status.call_args_list[:3]:
+                self.assertEqual(call.args[0], video.REQUEST_ENDPOINT + "/" + request_id)
+            client.post_with_status.assert_called_once()
 
 
 class RecommendationTests(unittest.TestCase):
@@ -399,11 +501,37 @@ class RecommendationTests(unittest.TestCase):
             self.assertEqual(fetch.call_count, 2)
 
 
-class TaskTests(unittest.TestCase):
+class TaskTests(IsolatedSubmissions):
     def setUp(self):
-        self.client = Mock()
+        super().setUp()
+        self.client = Mock(_api_key="mock-token")
         self.body = {"model": "exact-id", "videos": [SOURCE]}
         self.done = (200, {"data": {"status": "completed", "result": {"url": OUTPUT}}, "billing_amount": 2.25})
+
+    def test_concurrent_submitters_claim_once_and_never_store_prompts_or_credentials(self):
+        body = dict(self.body, prompt="private-prompt-here")
+        request_id = submissions.request_id_for(body)
+        def claim(_):
+            return submissions.Submission(self.client, request_id).claim(body)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            self.assertEqual(sum(pool.map(claim, range(12))), 1)
+        other = submissions.Submission(Mock(_api_key="second-key"), request_id)
+        self.assertTrue(other.claim(body))
+        content = (submissions.DIRECTORY / "video-requests.sqlite3").read_bytes()
+        for text in ("mock-token", "second-key", body["prompt"], SOURCE):
+            self.assertNotIn(text.encode(), content)
+
+    def test_failed_task_is_only_queried_on_another_run(self):
+        self.client.post_with_status.return_value = (200, {"task_id": "terminal"})
+        self.client.get_with_status.return_value = (200, {"status": "failed", "error": "generation failed"})
+        with patch.object(video.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
+            for _ in range(2):
+                with self.assertRaises(video.TaskStopped) as stopped:
+                    video.generate(self.client, self.body, 300)
+                self.assertEqual(stopped.exception.result["state"], "failed")
+        self.client.post_with_status.assert_called_once()
+        self.assertEqual(self.client.get_with_status.call_count, 2)
 
     def test_existing_task_even_if_400_then_backoff_and_settlement(self):
         self.client.post_with_status.return_value = (400, {"task_id": "task/1"})
@@ -436,6 +564,17 @@ class TaskTests(unittest.TestCase):
             self.assertEqual((code, json.loads(output.getvalue())["model"]), (0, "gone"))
             fetch.assert_not_called()
             self.client.post_with_status.assert_not_called()
+
+    def test_local_download_error_never_reports_not_submitted(self):
+        self.client.get_with_status.return_value = self.done
+        with patch.object(video, "AimaxhugClient", return_value=self.client), \
+                patch("shared_download.env_save_dir", return_value="offline"), \
+                patch("shared_download.download_to_local", side_effect=OSError("full")), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            code = video.main(["status", "--model", "test", "--task-id", "saved", "--json"])
+        data = json.loads(output.getvalue())
+        self.assertEqual((code, data["state"], data["task_id"], data["video_url"]), (0, "completed", "saved", OUTPUT))
+        self.client.post_with_status.assert_not_called()
 
     def test_echo_and_failure_are_not_outputs(self):
         for status in ("failed", "completed"):
