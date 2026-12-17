@@ -15,9 +15,6 @@ from PIL import Image
 
 import ai_audio
 import ai_image
-import minimax_video
-import muse_video
-import omni_video
 import openai_images
 
 
@@ -32,8 +29,8 @@ class ModelIdTests(unittest.TestCase):
                 code = exc.code
         return code, stdout.getvalue(), stderr.getvalue()
 
-    def test_all_model_menus_show_exact_ids(self):
-        modules = (ai_image, ai_audio, minimax_video, omni_video, muse_video)
+    def test_offline_model_menus_show_exact_ids(self):
+        modules = (ai_image, ai_audio)
         for module in modules:
             with self.subTest(module=module.__name__):
                 code, output, _ = self.cli(module, "list-models", "--json")

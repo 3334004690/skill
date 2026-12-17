@@ -3,13 +3,11 @@
 import sys
 from typing import Optional
 
-from shared_config import load_config
-
 BASE_URL = "https://base-api.aimaxhug.com"
 
 
 def require_requests():
-    """Load the HTTP dependency only for API work, keeping model lists offline."""
+    """Load the HTTP dependency only for API work."""
     try:
         import requests
     except ImportError:
@@ -47,6 +45,7 @@ class AimaxhugClient:
         if api_key:
             self._api_key = api_key
         else:
+            from shared_config import load_config
             cfg = load_config()
             self._api_key = cfg["api_key"]
 
@@ -93,8 +92,8 @@ class AimaxhugClient:
             raise AimaxhugError(msg, status_code)
         return data
 
-    def get_with_status(self, path: str, params: Optional[dict] = None, **kwargs):
-        """GET and return ``(http_status, parsed_json)`` without HTTP raising."""
+    def get_with_status(self, path: str, params: Optional[dict] = None, response_headers=None, **kwargs):
+        """GET JSON, optionally returning Retry-After for task polling."""
         requests = self._requests
         url = f"{BASE_URL}{path}" if path.startswith("/") else path
         request_headers = dict(self.headers)
@@ -107,6 +106,8 @@ class AimaxhugClient:
         except requests.exceptions.ConnectionError:
             raise AimaxhugError("网络连接失败，请检查网络", 0)
 
+        if response_headers is not None and resp.headers.get("Retry-After"):
+            response_headers["Retry-After"] = resp.headers["Retry-After"]
         try:
             data = resp.json()
         except ValueError:

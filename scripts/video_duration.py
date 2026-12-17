@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Probe local/HTTP(S) video duration and check Muse reference timing."""
+"""Probe local/HTTP(S) video duration."""
 
 import argparse
 import json
@@ -8,10 +8,6 @@ import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
-
-
-MIN_REFERENCE_SECONDS = 20
-REFERENCE_HEADROOM_SECONDS = 2
 
 
 def media_url(value, label):
@@ -87,64 +83,19 @@ def probe_video_duration(source, ffprobe="ffprobe", timeout=60):
         raise ValueError("ffprobe 返回了无效的视频时长数据") from exc
 
 
-def validate_reference_seconds(seconds):
-    if seconds < MIN_REFERENCE_SECONDS:
-        raise ValueError("使用 video_url 时，生成时长 seconds 必须大于等于 20 秒")
-
-
-def reference_timing(duration, seconds):
-    """Require a shorter source; recommend at least two seconds of headroom."""
-    validate_reference_seconds(seconds)
-    duration = positive_duration(duration)
-    if duration is None:
-        raise ValueError("参考视频时长必须为有效的正数")
-    recommended_max = seconds - REFERENCE_HEADROOM_SECONDS
-    if duration >= seconds:
-        raise ValueError(
-            f"参考视频实测 {duration:.6f} 秒，目标生成 {seconds} 秒："
-            "源视频必须短于目标生成时长，不能使用等长或更长的源视频。"
-            f"请改用 ≤{recommended_max} 秒的源视频；本次未提交生成任务。"
-        )
-    within_recommendation = duration <= recommended_max
-    warnings = []
-    if not within_recommendation:
-        warnings.append(
-            f"参考视频实测 {duration:.6f} 秒；生成 {seconds} 秒时建议源视频 ≤{recommended_max} 秒，预留至少 2 秒。"
-            "当前源视频短于目标时长，允许提交；不会自动裁剪素材或修改生成时长。"
-        )
-    return {
-        "source_duration_seconds": duration,
-        "requested_seconds": seconds,
-        "available_continuation_seconds": seconds - duration,
-        "recommended_max_source_seconds": recommended_max,
-        "within_recommendation": within_recommendation,
-        "warnings": warnings,
-    }
-
-
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="检测本地/URL 视频时长，可检查 Muse 参考视频时长建议")
+    parser = argparse.ArgumentParser(description="检测本地或远程视频素材的时长")
     parser.add_argument("source", help="本地视频文件或 HTTP(S) 视频直链")
-    parser.add_argument("--seconds", type=int, help="续写后的目标总秒数；参考视频模式至少 20 秒")
     parser.add_argument("--ffprobe", default="ffprobe", help="ffprobe 可执行文件路径，默认从 PATH 查找")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     try:
-        if args.seconds is not None:
-            validate_reference_seconds(args.seconds)
         duration = probe_video_duration(args.source, args.ffprobe)
         result = {"source_duration_seconds": duration}
-        if args.seconds is not None:
-            result = reference_timing(duration, args.seconds)
         if args.json:
             print(json.dumps(result, ensure_ascii=False, indent=2))
         else:
             print(f"视频实测时长: {duration:.3f} 秒")
-            if args.seconds is not None:
-                print(f"续写目标总时长 {args.seconds} 秒，可续写余量 {result['available_continuation_seconds']:.6f} 秒；"
-                      f"建议源视频 ≤{result['recommended_max_source_seconds']} 秒")
-            for warning in result.get("warnings", []):
-                print(f"提示: {warning}", file=sys.stderr)
         return 0
     except ValueError as exc:
         if args.json:

@@ -1,6 +1,5 @@
 """Offline upload checks with real image/video encoding and mocked HTTP."""
 
-import base64
 import hashlib
 import io
 from pathlib import Path
@@ -15,7 +14,6 @@ import requests
 from shared_client import AimaxhugClient, AimaxhugError
 import shared_media as media
 from video_duration import probe_video_duration
-import minimax_video
 
 
 class MediaUploadTests(unittest.TestCase):
@@ -120,17 +118,6 @@ class MediaUploadTests(unittest.TestCase):
         with media.prepare_upload(source, "image/jpeg") as prepared, Image.open(prepared.path) as image:
             self.assertEqual(image.size, (100, 200))
             self.assertNotIn(274, image.getexif())
-
-    def test_minimax_inline_reference_also_uses_compressed_bytes(self):
-        reference = minimax_video._media_value(str(self.source))
-        metadata, encoded = reference.split(",", 1)
-        self.assertEqual(metadata, "data:image/jpeg;base64")
-        content = base64.b64decode(encoded, validate=True)
-        self.assertGreater(len(content), 1_000_000)
-        with Image.open(io.BytesIO(content)) as image:
-            image.verify()
-        self.assertEqual(minimax_video._media_value("https://media.example.com/image.png"),
-                         "https://media.example.com/image.png")
 
     def test_real_video_keeps_resolution_duration_fps_and_audio_without_size_limit(self):
         source = self.folder / "video.mp4"

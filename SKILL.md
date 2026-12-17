@@ -1,17 +1,17 @@
 ---
 name: aimaxhug-generation
-version: 1.2.0
+version: 1.3.1
 display_name: aimaxhug AI 媒体工具
 display_name_en: aimaxhug AI Media Toolkit
-description_zh: 使用项目内的 Python CLI，通过 Aimaxhug API 生成和编辑图片、生成视频与音频、克隆声音、上传文件、将 HTML 转为图片，并进行百度联网搜索、短视频链接解析及抖音/小红书数据查询。
-description_en: Use the Python CLI in this project with the Aimaxhug API to generate and edit images, generate video and audio, clone voices, upload files, convert HTML to images, search the web with Baidu, parse short-video links, and query Douyin and Xiaohongshu data.
-description: 使用项目内的 Python CLI，通过 Aimaxhug API 生成和编辑图片、生成视频与音频、克隆声音、上传文件、将 HTML 转为图片，并进行百度联网搜索、短视频链接解析及抖音/小红书数据查询。
+description_zh: 使用项目内的 Python CLI，通过 Aimaxhug API 生成和编辑图片、查询实时视频模型与价格、生成视频与音频、克隆声音、上传文件、将 HTML 转为图片，并进行百度联网搜索、短视频链接解析及抖音/小红书数据查询。
+description_en: Use the Python CLI in this project with the Aimaxhug API to generate and edit images, list live video models and pricing, generate video and audio, clone voices, upload files, convert HTML to images, search the web with Baidu, parse short-video links, and query Douyin and Xiaohongshu data.
+description: 使用项目内的 Python CLI，通过 Aimaxhug API 生成和编辑图片、查询实时视频模型与价格、生成视频与音频、克隆声音、上传文件、将 HTML 转为图片，并进行百度联网搜索、短视频链接解析及抖音/小红书数据查询。
 homepage: https://api.aimaxhug.cloud
 author:
   name: aimaxhug
 license: Apache-2.0
 metadata:
-  tags: ai, image, text2image, image2image, image-edit, upload, video, text2video, minimax, minimax-h3, jimeng, seedance, omni, muse, muse-video-pro, gemini, v2v, audio, text2speech, tts, search, web-search, baidu, social-media, douyin, xiaohongshu, xhs, aimaxhug
+  tags: ai, image, text2image, image2image, image-edit, upload, video, text2video, video-models, image2video, minimax, gemini, v2v, audio, text2speech, tts, search, web-search, baidu, social-media, douyin, xiaohongshu, xhs, aimaxhug
   requires:
     bins: [python3]
     python: ">=3.8"
@@ -24,8 +24,8 @@ metadata:
   primaryEnv: AIMAXHUG_API_KEY
   envVars:
     - name: AIMAXHUG_API_KEY
-      required: true
-      description: Aimaxhug API Key，从 .env 文件或环境变量读取
+      required: false
+      description: 生成、上传和任务查询等鉴权操作需要此 Key。公开视频目录与参数预检无需 Key。
   endpoints:
     - https://base-api-2.aimaxhug.com
     - https://apis.aimaxhug.cloud
@@ -39,6 +39,12 @@ metadata:
 > 所有脚本在 `scripts/` 目录下，AI 直接运行，无需用户写代码。
 
 ---
+
+## 视频目录按需读取
+
+先了解需求。查询实时模型或价格、推荐选型、预检和提交时，通过视频脚本读取[当前目录](https://apis.aimaxhug.cloud/v1/video-models)。普通对话、补充创意、解释已有设置及查询进度无需先拉目录。选型或预检已经返回完整模型文档时，直接使用，避免重复查询。目录暂时不可用时不要凭旧清单新建任务，已有任务继续查询原 ID。
+
+提交遇到 HTTP 400 或同一操作连续报错时，再查目录诊断。只有明确拒绝且没有任务 ID 的 400 才允许按[参数纠正流程](references/ai_video.md#提交返回-400)修正一次。已受理的任务不重复创建。
 
 ## 适用范围与工具选择
 
@@ -65,7 +71,7 @@ AI 执行任何命令前，先 cd 到项目根目录。
 
 ## 环境自检与执行依据
 
-首次使用当前环境时，先运行无需第三方依赖的本地自检：
+首次使用当前环境或出现依赖错误时运行本地自检：
 
 ```bash
 python scripts/preflight.py
@@ -73,9 +79,9 @@ python scripts/preflight.py
 python scripts/preflight.py --install-deps
 ```
 
-自检不发送 API 请求、不输出密钥、不创建或改写 `.env`。安装失败时报告具体原因和安装命令；缺 Key 时明确说明 `AIMAXHUG_API_KEY` 未配置，配置方式见 [AUTH.md](AUTH.md)。本地 `list-models` 不需要 Key；缺 Key 只阻塞需要鉴权的调用，仍可整理素材、校验配置和完成不依赖网络的交付。
+自检不发送 API 请求、不输出密钥、不创建或改写 `.env`。安装失败时报告具体原因和安装命令；缺 Key 时明确说明 `AIMAXHUG_API_KEY` 未配置，配置方式见 [AUTH.md](AUTH.md)。各模块的 `list-models` 均无需 Key，视频模型表须联网实时获取；缺 Key 只阻塞需要鉴权的调用，仍可整理素材、校验配置和完成不依赖网络的交付。
 
-参数依据分为用户提供的事实、当前 CLI 的本地校验规则、实际查阅的官方接口说明或响应。视频能力有争议时先按 [minimax_video.md](references/minimax_video.md) 的来源说明核对；不得把本地脚本暂未暴露的参数说成产品绝对不支持，也不得仅凭评测意见放宽脚本校验。数字和能力结论附实际来源链接；未能核实的部分直接说明，不能假称已联网核实。
+参数依据分为用户提供的事实、当前 CLI 的本地校验规则、实际查阅的官方接口说明或响应。视频生成每次以 [实时模型目录](https://apis.aimaxhug.cloud/v1/video-models) 中所选模型的参数文档为准。数字和能力结论附实际来源链接；未能核实的部分直接说明，不能假称已联网核实。
 
 ---
 
@@ -87,7 +93,7 @@ python scripts/preflight.py --install-deps
 2. **说人话** — 避免 API 术语、终端命令、JSON 等，除非用户主动问。
 3. **不需要用户操作终端** — AI 自己运行脚本、修复已声明依赖；密钥由用户或管理员预先配置。
 4. **不发浏览器弹窗** — 所有链接直接发给用户点击。
-5. **模型统一使用完整 ID** — 图片、视频和配音的菜单、`--model`、请求体与结果均使用后端模型 ID，不提供别名或编号，不互相映射或静默替换。使用 [中文菜单与交互](references/interaction.md) 展示用途和适用默认项；用户可以指定模型 ID 或描述需求并授权代选。已指定模型时用 `list-models --model <模型 ID>` 获取对应设置，用 `list-models --json` 核对本地能力，不原样复制技术表。只展示所选模型的设置，不把 `muse-video-pro` 的静音控制套用到其他模型。
+5. **模型统一使用完整 ID** — 图片、视频和配音的菜单、`--model`、请求体与结果均使用后端模型 ID，不提供别名或编号，不互相映射或静默替换。使用 [中文菜单与交互](references/interaction.md) 展示用途和适用默认项；用户可以指定模型 ID 或描述需求并授权代选。视频按需求展示实时报价表，缺少完整文档时用 `list-models --model <完整ID> --json` 核对该模型的参数和限制。
 6. **无 API Key 时不调用鉴权接口** — 明确报告缺少 `AIMAXHUG_API_KEY`，继续完成本地可做部分；禁止运行时写入 `.env`、提示词文件或临时调用脚本，也不能伪造密钥或提交结果。
 7. **结果导向** — 生成完成后直接展示图片链接，中间过程不啰嗦。
 8. **不提额外注册** — api.aimaxhug.cloud 注册页面即含登录+注册。
@@ -103,10 +109,8 @@ python scripts/preflight.py --install-deps
 | 模块 | 脚本 | 参考文档 | 说明 |
 |------|------|---------|------|
 | AI 图像生成 | `scripts/ai_image.py` | [ai_image.md](references/ai_image.md) | 文生图、图生图，接入 9 个模型 |
-| AI 视频生成 | `scripts/minimax_video.py` | [即梦 / MiniMax](references/minimax_video.md) | 即梦 Seedance 与 MiniMax H3，支持文生视频、参考素材、图生视频、首尾帧和视频参考 |
-| Omni 视频生成 | `scripts/omni_video.py` | [omni_video.md](references/omni_video.md) | Omni 三个模型，支持文生视频、图片、首尾帧和 V2V 参考，当前输出约 10 秒 |
-| Muse 视频生成 | `scripts/muse_video.py` | [muse_video.md](references/muse_video.md) | `muse-video-pro`，支持首尾帧、最多 4 张参考图、视频参考、运镜和人物静音 |
-| 视频时长检测 | `scripts/video_duration.py` | [时长规则](references/muse_video.md#参考视频时长逻辑) | ffprobe 检测本地/URL 视频时长，检查源视频与目标时长的建议关系 |
+| AI 视频生成 | `scripts/ai_video.py` | [动态视频生成](references/ai_video.md) | 实时模型、分档报价、成功率、参数校验、生成和任务查询 |
+| 视频时长检测 | `scripts/video_duration.py` | [素材检查](references/ai_video.md#素材检查) | 检测源视频时长，按当前模型文档核对限制 |
 | 文件上传 | `scripts/upload.py` | [upload.md](references/upload.md) | 上传本地文件，返回临时 URL |
 | AI 音频生成 | `scripts/ai_audio.py` | [ai_audio.md](references/ai_audio.md) | 文生音频、音色描述、声音克隆，支持 MiniMax Speech 2.8 |
 | 百度 AI 搜索 | `scripts/ai_search.py` | [ai_search.md](references/ai_search.md) | 百度联网搜索，支持 GET / POST，返回可引用网页结果 |
@@ -218,99 +222,17 @@ python scripts/ai_image.py run --model gemini-3.1-flash-image-preview --prompt "
 
 详细见 [ai_image.md](references/ai_image.md)。
 
-### 二、视频生成（即梦 Seedance / MiniMax H3 / Omni / Muse）
+### 二、视频生成与选型
 
-视频生成支持四个系列：**即梦 Seedance**（`seedance2-0-pro-2`、`seedance2-5-pro-2`、`seedance-mini-2`、`seedance-2.0-720p-3`、`seedance-2.5-720p-3`）、**MiniMax H3**（`minimax-h3-*`）、**Omni**（`omni-fast-v2v-no-water`、`omni-fast`、`omni-fast-no-water`）、`muse-video-pro`。即梦 / MiniMax 调用 `scripts/minimax_video.py`，Omni 调用 `scripts/omni_video.py`（[参数文档](references/omni_video.md)），`muse-video-pro` 调用 `scripts/muse_video.py`（[参数与时长规则](references/muse_video.md)）。先运行对应脚本的 `list-models` 获取参数范围；用户已指定模型或授权配参、直接提交时，按需求配齐参数并执行。运行时使用这些已定义的脚本，不创建临时调用器、提示词文件或密钥配置。
+先读 [动态视频生成](references/ai_video.md)。此流程适用于视频创作、查询模型和比较价格。解析分享链接走短视频解析，查询已提交任务直接使用原模型 ID 和任务 ID。
 
-遇到参数或素材问题，先检查路径、参数名、默认值及当前接口依据，修正授权范围内不改变目标的配置问题。仍有缺失素材、鉴权或本地校验冲突时，仅暂停受影响的提交并明确原因，继续其他独立可执行任务。不能为了凑出可执行方案，擅自换模型、改变时长、删参考图或把首尾帧控制降为普通参考图；也不能把 CLI 的限制直接归结为产品能力缺失。
+1. **先了解需求。** 如果用户只说想生视频，先问想拍什么、做多长、有什么参考素材，提示可以按预算、成功率、近期耗时或平台推荐帮选。已说清就直接用已有信息。用户查模型时按接口原顺序展示实时表格，保留完整 ID、名称、24 小时成功率、计费方式和各档单价。用户已有具体要求时展示匹配的推荐表。
+2. **按需求推荐。** 使用 `python scripts/ai_video.py recommend`，详见[推荐选型](references/ai_video.md#推荐选型)。优先满足用户指定品牌、时长、画幅、清晰度、素材及预算。指定品牌并授权代选时默认在品牌内选符合全部条件且本次预计总价最低的模型。明确要求成功率、速度或推荐优先时按相应指标选择。指定完整 ID 必须精确匹配，若下架或不支持目标规格，仅说明冲突和推荐替代模型，等用户选择，绝不自行换模型或降低规格。
+3. 将所选行的完整 JSON 交给 AI 核对，逐项阅读 `description`、`notes`、`capabilities` 及参数说明中的条件、互斥和素材限制。请求体仅取该行 `docs.required` 和 `docs.optional` 声明的原字段、原类型。只填必要参数和已选设置。价格表和备注不能增加字段。用 `run --dry-run --json` 预检，对照 `model_doc` 与 `request_preview`。仅浏览、询价或预检不提交。
+4. **提交与纠错。** 用户明确要求生成且条件齐备时，使用同一组参数和预检的 `--review-id` 运行 `scripts/ai_video.py run` 一次。选型、询价、修改参数和预检本身不构成生成授权。首次提交明确返回 400 且无任务 ID 时检查刷新后的文档，可在用户原意和预算内纠正后再提交一次。若仍返回 400，告知原因并询问是否更换模型，不再尝试。拿到任务 ID 后立即报告，按原接口持续查询。交付成品链接及实际返回的扣费金额。
+5. **区分最终失败和网络错误。** 收到任务最终失败时立即停止轮询，报告原模型、任务 ID、失败原因并询问用户是否重新提交。没有用户新的明确授权绝不重新创建、自动换模型重试或重发原请求。网络异常、限流、等待超时只查原任务。创建请求中断且无 ID 时说明结果未知，核对任务记录，绝不补发。
 
-```bash
-cd <项目根目录>
-python scripts/minimax_video.py list-models
-python scripts/omni_video.py list-models
-python scripts/muse_video.py list-models
-```
-
-**原有即梦 Seedance Pro / Mini**（`--images` / `--videos` / `--audios` / `--resolution`）：旧款 2.0 与 Mini 2 的素材仅接受公网 HTTPS 直链；旧款 2.5 可传本地文件（脚本自动上传）或公网直链。下例中的 `media.example.com` 为占位域名，调用时替换为实际素材 HTTPS 直链。
-
-```bash
-# 文生视频（2.0：4-15 秒）
-python scripts/minimax_video.py run --model seedance2-0-pro-2 --prompt "提示词" --duration 5 --ratio 16:9 --resolution 720p
-
-# 2.0：图片最多 9 张、视频最多 3 段、音频最多 3 个，均须公网 HTTPS URL
-python scripts/minimax_video.py run --model seedance2-0-pro-2 --prompt "提示词" --images https://media.example.com/photo.jpg --videos https://media.example.com/clip.mp4 --audios https://media.example.com/bgm.mp3 --duration 8 --ratio 9:16 --resolution 720p
-
-# 2.5：15 / 30 秒；图片最多 30 张（支持人像）、视频最多 10 段、音频最多 10 个
-python scripts/minimax_video.py run --model seedance2-5-pro-2 --prompt "提示词" --images photo.jpg --videos clip.mp4 --audios bgm.mp3 --duration 30 --ratio 16:9 --resolution 720p
-
-# Mini 2：4-15 秒，素材上限 9/3/3；视频或音频参考必须至少搭配一张图片
-python scripts/minimax_video.py run --model seedance-mini-2 --prompt "保持人像特征，参考动作节奏" --images https://media.example.com/photo.jpg --videos https://media.example.com/clip.mp4 --duration 5 --ratio 16:9 --resolution 480p
-```
-
-**新增即梦 720p-3 稳定版**（两款均固定 720p、按次收费）：`seedance-2.0-720p-3` 仅支持 15 / 30 秒、最多 9 张图片，不支持音频或视频参考；`seedance-2.5-720p-3` 支持 5–30 整数秒、图片≤30 / 音频≤10 / 视频≤10。两款比例仅 `6:9` / `9:16` / `1:1`，素材仅接受公网 URL 数组；本地素材先通过已有上传脚本取得 `tmp_url`。CLI 默认秒数分别为 15 / 5，比例默认 6:9。请求使用 `model` / `prompt` / `seconds` / `aspect_ratio`，不发送 `duration` / `resolution`；`--duration` 为 `--seconds` 的别名。完整 JSON 与图音视频参考案例见 [720p-3 参数](references/minimax_video.md#seedance-720p-3-参数与请求示例)。配置及稳定性说明依据用户 2026-11-05 提供的信息。
-
-```bash
-python scripts/minimax_video.py run --model seedance-2.0-720p-3 --prompt "保持参考人物特征，镜头缓慢推进" --seconds 15 --aspect-ratio 6:9 --images https://example.com/reference.png --json
-python scripts/minimax_video.py run --model seedance-2.5-720p-3 --prompt "保持参考人物形象，参考动作与音乐节奏" --seconds 20 --aspect-ratio 9:16 --images https://example.com/reference.png --audios https://example.com/reference.mp3 --videos https://example.com/reference.mp4 --json
-```
-
-**MiniMax H3**（`--reference-images` / `--reference-audios` / `--reference-videos` / `--first-image` / `--last-image`；参考素材可传公网直链、data URI 或本地文件）：
-
-```bash
-# 文生视频
-python scripts/minimax_video.py run --model minimax-h3-768p --prompt "提示词" --duration 5 --ratio 16:9
-
-# 图生视频：最多 5 张参考图，可选最多 3 个参考音频
-python scripts/minimax_video.py run --model minimax-h3-2k --prompt "提示词" --reference-images photo.jpg --duration 5 --ratio 9:16
-
-# 首尾帧：不可与 --reference-images 同时使用
-python scripts/minimax_video.py run --model minimax-h3-2k --prompt "提示词" --first-image start.jpg --last-image end.jpg --duration 5 --ratio 16:9
-
-# 参考视频驱动：仅 Pro 模型，且只能 1 段 2-5 秒参考视频
-python scripts/minimax_video.py run --model minimax-h3-pro-768p --prompt "提示词" --reference-videos source.mp4 --duration 5 --ratio 16:9
-```
-
-> **原有即梦 Pro / Mini 与 MiniMax CLI 参数速查**（720p-3 见上文；本地规则，非服务端全部能力；争议项及在线来源见参考文档）：
->
-> | 参数 | 即梦 Seedance | MiniMax H3 |
-> |------|--------------|------------|
-> | `--duration` | 2.0 / Mini 2：4-15 秒（默认 5 秒）；2.5：15 / 30 秒（默认 15 秒） | 4-15 秒 |
-> | `--ratio` | 16:9 / 9:16 / 1:1 / 21:9 / 4:3 / 3:4（无 adaptive） | 16:9 / 9:16 / 1:1 / 21:9 / 4:3 / 3:4 / adaptive |
-> | `--resolution` | 480p / 720p（默认 480p） | 不支持（清晰度在模型名里，如 768p / 2K） |
-> | 参考素材 | 2.0 / Mini 2：图片≤9、视频≤3、音频≤3；2.5：图片≤30（含人像）、视频≤10、音频≤10 | `--reference-images`(≤5) `--reference-audios`(≤3) `--reference-videos`(1) `--first-image` `--last-image` |
-> | 提交字段 | `aspect_ratio` / `resolution` / `images` / `videos` / `audios` | `ratio` / `referenceImages` / `referenceAudios` / `referenceVideos` / `first_image` / `last_image` |
-> | 轮询路径 | `/v1/videos/{model}/{task_id}` | `/v1/videos/minimax-h3/{task_id}` |
->
-> 原有即梦三个 Pro / Mini 模型都支持 `--images` / `--videos` / `--audios`；旧款 2.0 与 Mini 2 仅接受公网 HTTPS 素材 URL，Mini 2 使用视频或音频时必须至少提供一张图片。旧款 2.5 的 30/10/10 上限、旧款 2.0 的 HTTPS 约束及 Mini 2 的配置依据用户于 2026-11-02 提供的参数说明，未重新联网核实。新款 2.0 720p-3 仅支持图片参考，不套用此表。MiniMax 的 `first_image`/`last_image` 不能与 `referenceImages` 同用，参考音频必须配参考图（合计不超过 15 秒），参考视频仅 Pro 且只能 1 段 2-5 秒。两种模型都不能混用对方的参数名，脚本会直接报错。
->
-> 四个系列都提交到 `POST https://apis.aimaxhug.cloud/v1/videos`。Omni、Muse 与即梦按 `/v1/videos/{model}/{task_id}` 查询，MiniMax 保留 `/v1/videos/minimax-h3/{task_id}`。提交成功后必须立即向用户报告任务 ID，并持续轮询返回状态/进度，直到完成或失败。**每 10 秒查询一次，总期限 30 分钟（1800 秒）**；2K 和参考视频请求在高峰期可能排队。
->
-> 如果提交响应是 HTTP 400 但响应体包含 `task_id`，不得丢弃任务或停止；必须保留该 ID，继续调用轮询接口查询最终状态。只有 400 且没有 `task_id` 时，才在提交阶段停止。
->
-> 即梦 / MiniMax 的 `prompt` 按原有 7000 字符接口规则处理；**Omni 不设本地硬性长度上限，不截断提示词**。秒数未指定时按 CLI 默认值提交（旧款即梦 2.0、Mini 2 与 MiniMax 为 5 秒，旧款即梦 2.5 为 15 秒；新款 2.0 / 2.5 720p-3 分别为 15 / 5 秒；Omni 为 10 秒）。
->
-> 新款即梦 720p-3 以整数 `seconds` 提交时长；旧款即梦 Pro / Mini 与 MiniMax 使用 `duration`，提示词中的时长描述应与参数一致。Muse 以整数 `seconds` 提交。Omni 的 `seconds` / `duration` 仅表示请求值，**当前 Gemini 固定输出约 10 秒**，不能承诺传入时长就是实际视频时长。MiniMax 使用 `ratio`，即梦、Omni 和 Muse 使用 `aspect_ratio`。
-
-**Omni**：`--ratio` / `--aspect-ratio` 仅支持 `16:9`、`9:16`；`--seconds` 和 `--duration` 二选一；支持单图 `--image-url`（公网 URL 或图片 Base64）、首尾帧 `--first-image-url` / `--last-image-url`、源视频 `--video` / `--video-url` / `--videos`（合计最多 2 个）、多参考图 `--images`（最多 5 张）。远程素材须每个≤8MB、源视频≤1920×1080，具体检查范围见 [Omni 文档](references/omni_video.md)。
-
-```bash
-python scripts/omni_video.py run --model omni-fast --prompt "清晨海浪涌向沙滩" --ratio 16:9 --duration 10 --json
-python scripts/omni_video.py run --model omni-fast-no-water --prompt "保持参考场景，镜头平稳环绕" --image-url https://media.example.com/scene.jpg --seconds "10" --json
-python scripts/omni_video.py run --model omni-fast-v2v-no-water --prompt "参考源视频动作生成连贯画面" --video-url https://media.example.com/action.mp4 --json
-```
-
-`muse-video-pro`：面向用户展示 [中文创作菜单](references/muse_video.md#面向用户的创作菜单)，重点是画面内容、多少秒、横屏或竖屏、镜头怎么动、人物是否出声及参考素材。默认 5 秒、横屏、人物正常说话；时长可选 5 / 8 / 10 / 20 / 30 / 40 / 50 / 60 秒，推荐 5–40 秒，参考图片最多 4 张。用户发来的本地素材由 AI 调用 `scripts/upload.py run <路径...> --json`，从结果提取 `tmp_url` 后填入对应参数；已有链接直接使用。这些上传和链接处理属于内部执行，不要求用户转换素材格式，也不把技术参数表当成用户菜单。字段映射与示例见 [内部调用参数](references/muse_video.md#内部调用参数)。
-
-使用 Muse 参考视频一般是视频续写，`seconds` 表示续写后的**目标总时长**，必须 ≥20 秒；脚本用 ffprobe 实测源视频，报告可续写余量（目标总秒数−源视频实测秒数），**源视频时长 ≥目标总时长则禁止提交**。源视频更短时，建议 ≤目标总时长−2 秒（20→18、30→28，依次类推）；余量不足 2 秒只提示，检测失败则不提交。本地素材先用独立脚本检测再上传，已上传的 URL 在生成前自动复查。独立检测用 `python scripts/video_duration.py <文件或URL> --seconds 20 --json`，无需 Key。首次配置和完整示例见 [muse_video.md](references/muse_video.md)。
-
-```bash
-python scripts/muse_video.py run --prompt "人物面向镜头说欢迎回来，保留自然口型和街道环境音" --seconds 10 --camera-motion zoom_in --mute-voice true --json
-python scripts/muse_video.py run --prompt "参考源视频动作生成连贯画面" --video-url https://media.example.com/action.mp4 --seconds 20 --json
-```
-
-即梦 / MiniMax 详细见 [minimax_video.md](references/minimax_video.md)。
-
-### 内部模型匹配指南（不作为用户菜单）
+### 内部图片模型匹配指南（不作为用户菜单）
 
 下表用于 AI 将用户需求匹配到已有模型。面向用户按 [中文交互规范](references/interaction.md) 展示完整模型 ID 和当前相关选项，不复制像素约束或全部模型参数。
 
@@ -326,19 +248,6 @@ python scripts/muse_video.py run --prompt "参考源视频动作生成连贯画�
 
 > 每个模型支持的比例应单独核对，用户选择模型后只展示该模型的画幅选项。
 > **gpt-image-2 / 2.6-sunburst / 2.5-flare** 支持 `auto` 或自定义 `WIDTHxHEIGHT` 分辨率；宽高均不超过 3840px、须为 16px 的倍数、长宽比不超过 3:1，总像素范围为 655,360–8,294,400。
-
-**内部视频模型匹配指南：**
-
-| 需求 | 推荐模型 |
-|------|---------|
-| 默认首选 | `seedance2-0-pro-2` — 4–15 秒，支持图片 / 视频 / 音频参考 |
-| 更长时长或更多素材 | `seedance2-5-pro-2` — 15 / 30 秒，图片≤30（含人像）/ 视频≤10 / 音频≤10 |
-| 指定 Mini 模型 | `seedance-mini-2` — 4–15 秒、480p / 720p；视频或音频参考须配图 |
-| 稳定版、按次收费、仅图片参考 | `seedance-2.0-720p-3` — 15 / 30 秒，图片≤9；比例 6:9 / 9:16 / 1:1 |
-| 稳定版、按次收费、多素材参考 | `seedance-2.5-720p-3` — 5–30 秒，图片≤30 / 音频≤10 / 视频≤10；比例 6:9 / 9:16 / 1:1 |
-| 指定 Omni 模型或 Omni V2V | `omni-fast` / `omni-fast-no-water` / `omni-fast-v2v-no-water` — 约 10 秒、横/竖屏，参数见专用文档 |
-| 人物静音口型或更长时长 | `muse-video-pro` — 推荐 5–40 秒、最多 4 张参考图；视频参考须生成 ≥20 秒 |
-| 当前 CLI 的首尾帧 / 参考视频驱动 | `minimax-h3-pro-768p` / `minimax-h3-pro-2k`；不据此断言其他产品无首尾帧能力 |
 
 ---
 
@@ -389,22 +298,10 @@ python scripts/muse_video.py run --prompt "参考源视频动作生成连贯画�
 | 列出模型 | Available | `scripts/ai_image.py list-models` |
 | 文件上传 | Available | `scripts/upload.py run` |
 | HTML 转图片 | Available | `scripts/html2image.py <file.html>` |
-| 文生视频（即梦 Seedance） | Available | `scripts/minimax_video.py run --model seedance2-0-pro-2 --prompt <提示词>` |
-| 参考素材生视频（即梦 Seedance） | Available | `scripts/minimax_video.py run --model seedance2-0-pro-2 --images <图片> --videos <视频> --audios <音频>` |
-| 长时长视频（即梦 Seedance 2.5） | Available | `scripts/minimax_video.py run --model seedance2-5-pro-2 --duration 30` |
-| 文生视频 / 多素材参考（即梦 Seedance Mini 2） | Available | `scripts/minimax_video.py run --model seedance-mini-2 --prompt <提示词>`（视频/音频参考须配图） |
-| 稳定版文生视频 / 图片参考（即梦 2.0 720p-3） | Available | `scripts/minimax_video.py run --model seedance-2.0-720p-3 --prompt <提示词> --seconds 15`（15/30 秒、按次收费） |
-| 稳定版文生视频 / 多素材参考（即梦 2.5 720p-3） | Available | `scripts/minimax_video.py run --model seedance-2.5-720p-3 --prompt <提示词> --seconds 20`（5–30 秒、按次收费） |
-| 文生视频（MiniMax H3） | Available | `scripts/minimax_video.py run --model minimax-h3-768p --prompt <提示词>` |
-| 图生视频（MiniMax H3） | Available | `scripts/minimax_video.py run --model minimax-h3-2k --reference-images <图片>` |
-| 首尾帧视频（MiniMax H3） | Available | `scripts/minimax_video.py run --model minimax-h3-2k --first-image <首帧> --last-image <尾帧>` |
-| 参考视频驱动（MiniMax H3 Pro） | Available | `scripts/minimax_video.py run --model minimax-h3-pro-768p --reference-videos <视频>` |
-| 文生视频 / 图片及首尾帧参考（Omni） | Available | `scripts/omni_video.py run --model omni-fast --prompt <提示词>`（也支持 `omni-fast-no-water`） |
-| 视频参考（Omni V2V） | Available | `scripts/omni_video.py run --model omni-fast-v2v-no-water --prompt <提示词> --video-url <视频URL>` |
-| 文生视频 / 首尾帧 / 多参考图（Muse） | Available | `scripts/muse_video.py run --prompt <提示词>`（默认 `muse-video-pro`，可选 `--mute-voice true`） |
-| 视频参考（Muse） | Available | `scripts/muse_video.py run --prompt <提示词> --video-url <视频URL> --seconds 20`（自动检测时长） |
-| 视频时长检测 | Available | `scripts/video_duration.py <文件或URL> --seconds 20 --json`（ffprobe 或已声明视频组件，无需 Key） |
-| 列出视频模型 | Available | `scripts/minimax_video.py list-models` |
+| 视频模型与实时价格 | Available | `scripts/ai_video.py list-models` |
+| 视频生成 | 按当次模型文档 | `scripts/ai_video.py run --model <完整ID> --params <JSON>` |
+| 视频任务查询 | Available | `scripts/ai_video.py status --model <原始ID> --task-id <任务ID>` |
+| 视频时长检测 | Available | `scripts/video_duration.py <文件或URL> --json` |
 | 文生音频 | Available | `scripts/ai_audio.py run`（短文本 `/v1/minimax/audio`） |
 | 长文本音频 | Available | `scripts/ai_audio.py run --long`（`/v1/minimax/audio/long`） |
 | 声音克隆 | Available | `scripts/ai_audio.py run --input-audio voice.mp3`（只能一个文件，时长 >10 秒且 <2 分钟，先调用上传接口并使用 `/audio/long`） |

@@ -4,7 +4,7 @@ Upload local images, videos, audio, or other files to Aimaxhug and return temp U
 
 ## When to Use
 
-User provides local files that need to be used as generation references. The AI handles uploading and fills the returned references into the generation request. This includes image-to-image input, Muse first/last frames, reference images, and continuation videos. Existing usable media URLs are used directly without re-uploading.
+User provides local files that need to be used as generation references. The AI handles uploading and fills the returned references into the generation request. This includes image-to-image input, documented first/last frames, reference images, and continuation videos. Existing usable media URLs are used directly without re-uploading.
 
 For ordinary creative requests, keep intermediate media URLs and upload metadata in the execution flow. Tell the user which supplied materials are being used, without asking them to create URLs or showing technical upload fields. The final generated artwork/video is still presented normally; provide technical details when explicitly requested.
 
@@ -16,7 +16,7 @@ For ordinary creative requests, keep intermediate media URLs and upload metadata
 
 ## 上传前压缩
 
-本地参考图片、视频统一通过 `shared_client.py` 的公共上传入口处理，包含独立上传、图片生成内置上传和即梦 2.5 的素材上传。MiniMax H3 将本地素材编码为内嵌引用时也先复用同一压缩模块，不通过大体积内嵌内容绕过压缩。AI 无需另做压缩调用，避免重复压缩。
+本地参考图片、视频统一通过 `shared_client.py` 的公共上传入口处理，包含独立上传、图片生成内置上传和视频参考素材上传。AI 无需另做压缩调用，避免重复压缩。
 
 - **图片**：固定按质量 **40** 编码，保留原尺寸与完整构图，不因文件体积继续缩小。普通图片转 JPEG，透明图和动画转 WebP，保留透明度和动画，纠正拍摄方向；不保留无关元数据。
 - **视频**：固定用 H.264 / CRF **40** 编码，保留源视频分辨率、帧率、时长与声音，不裁剪、变速或静音。H.264 对奇数宽高最多补 1 像素，不缩小主体画面；声音转兼容的 AAC，复查时长和音轨数量。
@@ -51,7 +51,7 @@ python {baseDir}/scripts/upload.py run photo1.jpg photo2.png
 # JSON output for scripting
 python {baseDir}/scripts/upload.py run photo.jpg --json
 
-# Video upload (for Muse continuation, check local duration before uploading)
+# Video upload (check current model limits before uploading)
 python {baseDir}/scripts/upload.py run source.mp4 --json
 ```
 
@@ -64,7 +64,7 @@ python {baseDir}/scripts/upload.py run source.mp4 --json
 
 ## Output
 
-With `--json`, the script returns an array with one data object per file, in input order. Each object includes the fields below; a `markedUrl` may also be present. `ai_image.py --input-images` uses the metadata object. Muse takes only each object's `tmp_url` string and fills `input_reference`, `last_frame`, `images`, or `video_url` according to the supplied material's role. See [Muse material handling](muse_video.md#ai-自动处理参考素材).
+With `--json`, the script returns an array with one data object per file, in input order. Each object includes the fields below; a `markedUrl` may also be present. `ai_image.py --input-images` uses the metadata object. For video generation, use only the `tmp_url` value in the field and shape specified by the current model. See [video inputs](ai_video.md#素材检查).
 
 ```json
 {
